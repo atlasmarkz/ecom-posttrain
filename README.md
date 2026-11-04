@@ -153,3 +153,9 @@ The original sequence-normalized GRPO objective uses group-standardized rewards,
 `on_step`, `on_phase` and `should_stop` callbacks support live optimizer metrics, rollout/backpropagation progress and cooperative cancellation. Receipts report completed updates, rule reward mean/min/max, KL, advantages and flat groups. Partial accumulation is discarded on cancellation. A flat-reward group supplies zero relative reward advantage; no fake improvement is reported. The CLI retains `latest/lora.pt`, `grpo_history.json` and an actual-step report. The lab additionally saves immutable step adapters and exposes checkpoint generation.
 
 The retained [2026-10-21 verification](docs/verification/grpo_2026-10-21.json) records three real updates initialized from the existing DPO smoke adapter, 12 completions, checkpoint generation and cancellation preserving a completed update. Training elapsed time was 52.540 seconds and peak allocated VRAM was 1,313.9 MiB on the local RTX 3060 8GB. Reward means were 0.6381 → 0.7423 → 0.6866; all 338 adapter tensors changed and remained finite. These are execution checks, not convergence, human preference or CTR evidence. The seven GRPO unit tests run with `python -m unittest discover -s tests -v` in an environment containing the project and nano-posttrain dependencies.
+
+## Maintainer and acknowledgments
+
+Maintained by [Mark Zhang (@atlasmarkz)](https://github.com/atlasmarkz).
+
+OpenAI Codex assisted with repository documentation and metadata updates.
