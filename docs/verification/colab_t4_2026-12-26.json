@@ -1,0 +1,202 @@
+{
+  "base": {
+    "overall": {
+      "rouge_1": 0.1362240715952944,
+      "rouge_2": 0.05517634939332098,
+      "rouge_l": 0.10471821514557984,
+      "bleu": 0.01698055824447812,
+      "attribute_coverage": 0.4691358024691358,
+      "fluency": 0.9809644947404546,
+      "price_correct": 0.0,
+      "price_wrong": 0.018518518518518517,
+      "distinct_2": 0.5087719298245614,
+      "num_samples": 54
+    },
+    "customer_service": {
+      "rouge_1": 0.15082445967309754,
+      "rouge_2": 0.09418877348972211,
+      "rouge_l": 0.13071116094431948,
+      "bleu": 0.032761387182543254,
+      "attribute_coverage": 0.6296296296296295,
+      "fluency": 0.9841426329486157,
+      "price_correct": 0.0,
+      "price_wrong": 0.05555555555555555,
+      "distinct_2": 0.4816326530612245,
+      "num_samples": 18
+    },
+    "product_description": {
+      "rouge_1": 0.13965742609029838,
+      "rouge_2": 0.04523769255817719,
+      "rouge_l": 0.10164624496436163,
+      "bleu": 0.008185744634261178,
+      "attribute_coverage": 0.6111111111111112,
+      "fluency": 0.9654773320758436,
+      "price_correct": 0.0,
+      "price_wrong": 0.0,
+      "distinct_2": 0.6539278131634819,
+      "num_samples": 18
+    },
+    "recommendation_explanation": {
+      "rouge_1": 0.11819032902248727,
+      "rouge_2": 0.026102582132063647,
+      "rouge_l": 0.08179723952805844,
+      "bleu": 0.009994542916629934,
+      "attribute_coverage": 0.16666666666666666,
+      "fluency": 0.9932735191969047,
+      "price_correct": 0.0,
+      "price_wrong": 0.0,
+      "distinct_2": 0.4310747663551402,
+      "num_samples": 18
+    }
+  },
+  "sft": {
+    "overall": {
+      "rouge_1": 0.7577328165297873,
+      "rouge_2": 0.6306665399767674,
+      "rouge_l": 0.7226774516154139,
+      "bleu": 0.5741308624482405,
+      "attribute_coverage": 0.7777777777777778,
+      "fluency": 1.0,
+      "price_correct": 0.0,
+      "price_wrong": 0.6666666666666666,
+      "distinct_2": 0.24719940253920836,
+      "num_samples": 54
+    },
+    "customer_service": {
+      "rouge_1": 0.9311105651791927,
+      "rouge_2": 0.8516831480066774,
+      "rouge_l": 0.9311105651791927,
+      "bleu": 0.8606495063046268,
+      "attribute_coverage": 1.0,
+      "fluency": 1.0,
+      "price_correct": 0.0,
+      "price_wrong": 1.0,
+      "distinct_2": 0.492,
+      "num_samples": 18
+    },
+    "product_description": {
+      "rouge_1": 0.5177702258713205,
+      "rouge_2": 0.3551430469057843,
+      "rouge_l": 0.4126041311282004,
+      "bleu": 0.25941661524473497,
+      "attribute_coverage": 1.0,
+      "fluency": 1.0,
+      "price_correct": 0.0,
+      "price_wrong": 0.0,
+      "distinct_2": 0.36363636363636365,
+      "num_samples": 18
+    },
+    "recommendation_explanation": {
+      "rouge_1": 0.8243176585388488,
+      "rouge_2": 0.6851734250178405,
+      "rouge_l": 0.8243176585388488,
+      "bleu": 0.6023264657953596,
+      "attribute_coverage": 0.3333333333333333,
+      "fluency": 1.0,
+      "price_correct": 0.0,
+      "price_wrong": 1.0,
+      "distinct_2": 0.20566318926974664,
+      "num_samples": 18
+    }
+  },
+  "dpo": {
+    "overall": {
+      "rouge_1": 0.783170189454916,
+      "rouge_2": 0.6634838555251209,
+      "rouge_l": 0.7522789805183245,
+      "bleu": 0.6124031154523547,
+      "attribute_coverage": 0.7901234567901234,
+      "fluency": 1.0,
+      "price_correct": 0.0,
+      "price_wrong": 0.6666666666666666,
+      "distinct_2": 0.26274787535410765,
+      "num_samples": 54
+    },
+    "customer_service": {
+      "rouge_1": 0.9311105651791927,
+      "rouge_2": 0.8516831480066774,
+      "rouge_l": 0.9311105651791927,
+      "bleu": 0.8606495063046268,
+      "attribute_coverage": 1.0,
+      "fluency": 1.0,
+      "price_correct": 0.0,
+      "price_wrong": 1.0,
+      "distinct_2": 0.492,
+      "num_samples": 18
+    },
+    "product_description": {
+      "rouge_1": 0.5895643446659117,
+      "rouge_2": 0.4460781878633075,
+      "rouge_l": 0.4968907178561376,
+      "bleu": 0.36564997316373216,
+      "attribute_coverage": 1.0,
+      "fluency": 1.0,
+      "price_correct": 0.0,
+      "price_wrong": 0.0,
+      "distinct_2": 0.3979591836734694,
+      "num_samples": 18
+    },
+    "recommendation_explanation": {
+      "rouge_1": 0.8288356585196436,
+      "rouge_2": 0.6926902307053778,
+      "rouge_l": 0.8288356585196436,
+      "bleu": 0.6109098668887049,
+      "attribute_coverage": 0.37037037037037035,
+      "fluency": 1.0,
+      "price_correct": 0.0,
+      "price_wrong": 1.0,
+      "distinct_2": 0.20684523809523808,
+      "num_samples": 18
+    }
+  },
+  "grpo": {
+    "overall": {
+      "rouge_1": 0.7810390380206698,
+      "rouge_2": 0.6604543061657174,
+      "rouge_l": 0.7501478290840785,
+      "bleu": 0.608654013658063,
+      "attribute_coverage": 0.7777777777777778,
+      "fluency": 1.0,
+      "price_correct": 0.0,
+      "price_wrong": 0.6666666666666666,
+      "distinct_2": 0.272984441301273,
+      "num_samples": 54
+    },
+    "customer_service": {
+      "rouge_1": 0.9311105651791927,
+      "rouge_2": 0.8516831480066774,
+      "rouge_l": 0.9311105651791927,
+      "bleu": 0.8606495063046268,
+      "attribute_coverage": 1.0,
+      "fluency": 1.0,
+      "price_correct": 0.0,
+      "price_wrong": 1.0,
+      "distinct_2": 0.484,
+      "num_samples": 18
+    },
+    "product_description": {
+      "rouge_1": 0.5895643446659117,
+      "rouge_2": 0.4460781878633075,
+      "rouge_l": 0.4968907178561376,
+      "bleu": 0.36564997316373216,
+      "attribute_coverage": 1.0,
+      "fluency": 1.0,
+      "price_correct": 0.0,
+      "price_wrong": 0.0,
+      "distinct_2": 0.3979591836734694,
+      "num_samples": 18
+    },
+    "recommendation_explanation": {
+      "rouge_1": 0.8224422042169052,
+      "rouge_2": 0.6836015826271672,
+      "rouge_l": 0.8224422042169052,
+      "bleu": 0.5996625615058302,
+      "attribute_coverage": 0.3333333333333333,
+      "fluency": 1.0,
+      "price_correct": 0.0,
+      "price_wrong": 1.0,
+      "distinct_2": 0.23293768545994065,
+      "num_samples": 18
+    }
+  }
+}

@@ -8,14 +8,17 @@ An e-commerce post-training demo: SFT → DPO → GRPO on bilingual synthetic pr
 | --- | --- |
 | Training, model evaluation, adapter merging | Data preparation, tests, template demos |
 
-**Status:** the full chain has been checked with ms-swift 4.6.2 on a tiny random model on CPU. No trained-model quality has been measured with the Colab setup yet; see [Verification](#verification).
+**Status:** the full chain runs on a free-tier Colab GPU (T4) in about 10 minutes of training. The trained model is not useful yet: the current data teaches it to invent prices, and GRPO receives no learning signal. See [Results](#results).
 
 ## Train on Colab
 
 1. Open the notebook with the badge above and select a GPU runtime. A free T4 is enough for the default 0.5B model.
-2. Choose **Runtime → Run all** and allow Google Drive access.
+2. Choose **Runtime → Run all**.
+3. Download `/content/<RUN_NAME>.zip` from the Files panel when it finishes.
 
-Everything is saved to `MyDrive/ecom-posttrain/<RUN_NAME>`. After a disconnect, run all again with the same `RUN_NAME`: finished stages are skipped, and an interrupted stage resumes from its last checkpoint. To train another branch, set `REPO_REF`.
+Results are stored on the temporary Colab machine and are lost when it is released. Google Drive is off by default; for long runs, set `USE_DRIVE` to keep results in `MyDrive/ecom-posttrain/<RUN_NAME>`.
+
+Running all again with the same `RUN_NAME` skips finished stages and resumes an interrupted one from its last checkpoint, as long as the files still exist. To train another branch, set `REPO_REF`.
 
 ### From a terminal
 
@@ -24,12 +27,14 @@ Google's [Colab CLI](https://github.com/googlecolab/google-colab-cli) (Linux and
 ```bash
 uv tool install google-colab-cli
 colab new -s ecom --gpu T4
-colab drivemount -s ecom
-colab exec -s ecom -f notebooks/train_on_colab.ipynb
+colab exec -s ecom -f notebooks/train_on_colab.ipynb --timeout 0
+colab download -s ecom /content/demo.zip demo.zip
 colab stop -s ecom
 ```
 
-This path follows the CLI's documentation and has not been tested with this project.
+`--timeout 0` keeps the CLI waiting through quiet phases such as model loading. Add `--env ECOM_REPO_REF=<branch>` to train another branch.
+
+To use Google Drive, run `colab drivemount -s ecom` before `colab exec`, approve access in the browser, and add `--env ECOM_USE_DRIVE=1`.
 
 ### Commands
 
@@ -102,24 +107,46 @@ python -m pytest
 
 Training with any profile other than `smoke` is refused outside Colab. The smoke command downloads the 0.5B model unless `--set model=<path>` points to a smaller one.
 
+## Results
+
+One run on 2026-12-26 with the default settings: Colab T4, Python 3.13, PyTorch 2.14.1, ms-swift 4.6.2, code at `487e2a9`. Scores are for greedy answers to 54 held-out questions ([full report](docs/verification/colab_t4_2026-12-26.json)).
+
+| Model | ROUGE-L | Attribute coverage | Wrong price stated |
+| --- | ---: | ---: | ---: |
+| Base | 0.105 | 0.469 | 1.9% |
+| SFT | 0.723 | 0.778 | 66.7% |
+| DPO | 0.752 | 0.790 | 66.7% |
+| GRPO | 0.750 | 0.778 | 66.7% |
+
+- **SFT learns the answer format and invents the numbers.** After SFT, every customer-service and recommendation answer states a wrong price. No product description does.
+- **DPO is too easy.** It separates the template negatives completely by the first validation (accuracy 1.0), and barely changes the answers.
+- **GRPO does not learn.** All 100 steps have a mean reward of 0.85 and zero spread within each group, so there is nothing to prefer. Differences between DPO and GRPO are noise.
+
+ROUGE-L mostly reflects matching the templates of the synthetic references. This is a single run without repeated seeds.
+
+| Stage | Steps | Training time | Peak memory |
+| --- | ---: | ---: | ---: |
+| SFT | 345 | 2 min 23 s | 2.9 GB |
+| DPO | 39 | 47 s | 2.2 GB |
+| GRPO | 100 | 6 min 14 s | 2.1 GB |
+
 ## Verification
 
-Checked on 2026-12-26 with ms-swift 4.6.2, PyTorch 2.10.0 and Transformers 5.24.1 on macOS, using a randomly initialized two-layer Qwen2 with the real Qwen2.5 tokenizer:
+| Check | Where | Result |
+| --- | --- | --- |
+| Whole notebook through the Colab CLI | T4, float16 | Completed |
+| Rerun with the same run name | T4 | All three finished stages skipped |
+| Pack and download the results | T4 | 282 MB archive, intact |
+| Resume an interrupted DPO stage | CPU, tiny random model | Continued from step 2 to step 4 |
+| Unit tests | CPU | 35 passed |
 
-| Check | Result |
-| --- | --- |
-| SFT → DPO → GRPO, two steps each | Completed; all 918 SFT and 306 preference examples loaded, reward plugin called |
-| Resume an interrupted DPO stage | Continued from step 2 to step 4 |
-| Evaluate base, SFT and GRPO on 54 test examples | Completed |
-| Merge the GRPO adapter | Standalone model written |
-| Unit tests | 35 passed |
-
-Not checked yet: a run on a Colab GPU, float16 training on T4, memory use of either GPU profile, and the quality of a trained model.
+Not checked: the `large` profile, saving to Google Drive, and running the notebook in the browser.
 
 ## Known limitations
 
-- **Two of the three SFT tasks are not grounded.** Customer-service and recommendation prompts do not contain the price that the answer states, so SFT can teach the model to invent prices. Read `price_wrong` with this in mind.
-- **DPO negatives are templates.** All rejected answers reduce to one Chinese and one English sentence, and all of them state a price while no chosen answer does. DPO may therefore learn to avoid prices rather than to write better copy.
+- **Two of the three SFT tasks are not grounded.** Customer-service and recommendation prompts do not contain the price that the answer states. This is the cause of the invented prices above and the first thing to fix.
+- **DPO negatives are templates.** All rejected answers reduce to one Chinese and one English sentence.
+- **GRPO rewards are saturated.** GRPO trains only on product descriptions, where the model already covers every attribute and never states a price.
 - **English fixtures contain Chinese material names.**
 - **Images are placeholders.** Multimodal rows point to example URLs and `multi_modal_align` uses random features, so there is no multimodal training.
 - **Template demos are simulations.** `generation.generate_content`, `evaluation.ab_test` and `deployment.benchmark` use templates or formulas, not a model, clicks or timings.
