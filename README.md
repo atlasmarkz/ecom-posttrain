@@ -1,50 +1,134 @@
 # ecom-posttrain
 
-An e-commerce post-training demo built on [nano-posttrain](https://github.com/AMark-CS/nano-posttrain): synthetic data preparation, SFT, DPO, experimental GRPO, content filtering, task evaluation and local GPU deployment experiments.
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/atlasmarkz/ecom-posttrain/blob/main/notebooks/train_on_colab.ipynb)
 
-The training wrappers and companion live lab execute real PyTorch training and inference. The legacy generation, evaluation, performance and multimodal demo commands contain simulations; those reports do not establish model quality, business lift or serving performance.
+An e-commerce post-training demo: SFT → DPO → GRPO on bilingual synthetic product data, trained with [ms-swift](https://github.com/modelscope/ms-swift) on Google Colab and compared on held-out products.
+
+| Runs on Colab | Runs locally |
+| --- | --- |
+| Training, model evaluation, adapter merging | Data preparation, tests, template demos |
+
+**Status:** the full chain has been checked with ms-swift 4.6.2 on a tiny random model on CPU. No trained-model quality has been measured with the Colab setup yet; see [Verification](#verification).
+
+## Train on Colab
+
+1. Open the notebook with the badge above and select a GPU runtime. A free T4 is enough for the default 0.5B model.
+2. Choose **Runtime → Run all** and allow Google Drive access.
+
+Everything is saved to `MyDrive/ecom-posttrain/<RUN_NAME>`. After a disconnect, run all again with the same `RUN_NAME`: finished stages are skipped, and an interrupted stage resumes from its last checkpoint. To train another branch, set `REPO_REF`.
+
+### From a terminal
+
+Google's [Colab CLI](https://github.com/googlecolab/google-colab-cli) (Linux and macOS) runs the same notebook without a browser tab:
+
+```bash
+uv tool install google-colab-cli
+colab new -s ecom --gpu T4
+colab drivemount -s ecom
+colab exec -s ecom -f notebooks/train_on_colab.ipynb
+colab stop -s ecom
+```
+
+This path follows the CLI's documentation and has not been tested with this project.
+
+### Commands
+
+The notebook calls these commands, which can also be used one at a time in a Colab cell or terminal:
+
+```bash
+ecom-train train sft dpo grpo --run demo
+ecom-train evaluate base sft dpo grpo --run demo
+ecom-train merge grpo --run demo
+```
+
+| Option | Effect |
+| --- | --- |
+| `--set learning_rate=5e-5` | Override any ms-swift argument; repeatable |
+| `--parent base` | Start a single stage from another stage or from the base model |
+| `--profile t4` | Choose the hardware settings instead of detecting them |
+
+A finished stage is not rerun when its settings change. Use a new run name for a new experiment.
+
+## How it works
+
+```text
+configs/                     what to train
+  training/{common,sft,dpo,grpo}.yaml
+  profiles/{t4,large,smoke}.yaml
+ecom_posttrain/
+  training/                  how a stage runs: config merging, run records, ms-swift launcher
+  rewards/rules.py           scoring rules, shared by GRPO and evaluation
+  rewards/swift_plugin.py    registers the rules with ms-swift
+  evaluation/                metrics on saved predictions, no model loading
+  data/                      synthetic products, cleaning, product-level splits
+  generation/  deployment/   template demos, serving helpers, measured GPU benchmark
+notebooks/train_on_colab.ipynb
+```
+
+**Configuration.** Settings are merged in the order common, stage, profile, `--set`. The result is written to `<run>/<stage>.yaml`, which ms-swift can also run directly with `swift sft` or `swift rlhf`.
+
+| Profile | Hardware | Precision |
+| --- | --- | --- |
+| `t4` | 16 GB | float16 |
+| `large` | L4, G4, A100, H100 | bfloat16 |
+| `smoke` | CPU, two steps per stage | float32 |
+
+**Stage chain.** Each stage writes `<run>/<stage>.json` with its parent, checkpoint, commit and ms-swift version, but only after it succeeds. DPO starts from the SFT adapter and GRPO from the DPO adapter; the same parent adapter is the frozen reference. SFT and DPO hand over the checkpoint with the best validation loss, GRPO the last one.
+
+**Rewards.** GRPO combines three rules, each between 0 and 1:
+
+| Reward | Weight | Rule |
+| --- | ---: | --- |
+| `ecom_factual` | 0.5 | 1.0 for the correct price, 0.7 if no price is stated, 0 for a wrong price |
+| `ecom_coverage` | 0.3 | Share of brand, category and material mentioned |
+| `ecom_fluency` | 0.2 | Penalizes repetition; 0 for very short text or bare keyword lists |
+
+These are heuristics, not measured user preference.
+
+**Splits.** Products are split first, 306 train / 36 validation / 18 test, and every task is derived from that split. No held-out product appears in SFT, preference or multimodal training data.
+
+## Local development
+
+```bash
+pip install -e ".[dev]"
+python -m pytest
+```
+
+| Task | Command |
+| --- | --- |
+| Rebuild the processed data | `python -m ecom_posttrain.run_pipeline data` |
+| Run the template demos (needs `.[demo]`) | `python -m ecom_posttrain.run_pipeline demo` |
+| Check the ms-swift wiring on CPU (needs `.[train]` and torch) | `ecom-train train sft dpo grpo --run smoke --profile smoke` |
+
+Training with any profile other than `smoke` is refused outside Colab. The smoke command downloads the 0.5B model unless `--set model=<path>` points to a smaller one.
+
+## Verification
+
+Checked on 2026-12-26 with ms-swift 4.6.2, PyTorch 2.10.0 and Transformers 5.24.1 on macOS, using a randomly initialized two-layer Qwen2 with the real Qwen2.5 tokenizer:
+
+| Check | Result |
+| --- | --- |
+| SFT → DPO → GRPO, two steps each | Completed; all 918 SFT and 306 preference examples loaded, reward plugin called |
+| Resume an interrupted DPO stage | Continued from step 2 to step 4 |
+| Evaluate base, SFT and GRPO on 54 test examples | Completed |
+| Merge the GRPO adapter | Standalone model written |
+| Unit tests | 35 passed |
+
+Not checked yet: a run on a Colab GPU, float16 training on T4, memory use of either GPU profile, and the quality of a trained model.
+
+## Known limitations
+
+- **Two of the three SFT tasks are not grounded.** Customer-service and recommendation prompts do not contain the price that the answer states, so SFT can teach the model to invent prices. Read `price_wrong` with this in mind.
+- **DPO negatives are templates.** All rejected answers reduce to one Chinese and one English sentence, and all of them state a price while no chosen answer does. DPO may therefore learn to avoid prices rather than to write better copy.
+- **English fixtures contain Chinese material names.**
+- **Images are placeholders.** Multimodal rows point to example URLs and `multi_modal_align` uses random features, so there is no multimodal training.
+- **Template demos are simulations.** `generation.generate_content`, `evaluation.ab_test` and `deployment.benchmark` use templates or formulas, not a model, clicks or timings.
 
 ## Live workspace demo
 
 ![Real local RTX 3060 experiment: 7B GPTQ Int4, FlashAttention2, live throughput/memory curves and task accuracy.](docs/images/local-3060-deployment.gif)
 
 Recorded on **2026-10-22 on the local RTX 3060 (8 GiB)** through a dedicated Linux container. The real `Qwen2.5-7B-Instruct-GPTQ-Int4` experiment uses FP16 computation, FlashAttention2, three measured repetitions after two warm-ups, and ARC-Challenge/HellaSwag/PIQA with 32 examples each. The 16-second looping GIF samples and shortens the actual run; it is a workflow recording, not a latency benchmark. [Earlier SFT training/generation recording](docs/images/live-workspace.gif).
-
-## Verified results
-
-Verified locally on **2026-10-20**, using Windows, Python 3.12.14, PyTorch 2.11.0+cu128, Transformers 5.19.0, and an NVIDIA GeForce RTX 3060. Model: `Qwen/Qwen2.5-0.5B`; LoRA rank 16, alpha 32, dropout 0.05; bfloat16. The model was already cached.
-
-| Check | Observed result | Interpretation |
-| --- | --- | --- |
-| Data artifacts | 360 products; 182 Chinese / 178 English; 0 rejected | Synthetic fixtures, not a production quality estimate |
-| SFT splits | 918 train / 108 validation / 54 test | Three tasks per product |
-| Preference and multimodal splits | 306 / 36 / 18 each | Checked against existing files |
-| SFT wrapper | Two optimizer steps completed; adapter saved to `output/readme_sft/step_latest/lora.pt` | Execution check, not convergence |
-| DPO wrapper | Two optimizer steps completed with CPU reference; adapter saved to `output/readme_dpo/latest/lora.pt` | Historical cross-device label failure did not recur |
-| LoRA parameters | 11,243,520 / 505,276,288 (2.23%); 169 wrapped modules | Observed in training logs |
-| Product overlap | 93/95 validation products and 51/52 test products also appear in SFT training | Current splits leak product identity |
-
-Training checks used batch size 1, gradient accumulation 1, maximum sequence length 128, and two steps; DPO used maximum prompt length 64, beta 0.1, gamma 0.1, and a CPU reference. These are independent runs from the base model: DPO does **not** load the SFT adapter. No held-out quality improvement was measured.
-
-### Results chart
-
-![Four-panel audit showing SFT split counts, product overlap with training, two-step SFT/DPO checks, and filter outcomes on synthetic templates.](README_charts.png)
-
-The chart separates artifact inspection, real training execution, and template-demo results. It does not report held-out model quality. [Source reports](docs/verification/README.md) and [chart generator](docs/generate_readme_charts.py) are retained; rebuild with `python docs/generate_readme_charts.py` (Matplotlib required).
-
-### Reproduced simulation outputs
-
-Reports and reproduction commands are in [docs/verification](docs/verification/README.md).
-
-| Demo | Output | Limitation |
-| --- | --- | --- |
-| Evaluation, 54 examples | ROUGE-1 1.0000; ROUGE-2 0.7593; ROUGE-L 1.0000; BLEU 0.6111 | References are copied into predictions; whitespace tokenization and short texts explain non-perfect higher-order scores |
-| Template comparison, 20 items per group | Quality proxy 0.09583 → 0.19533 (+103.8%); simulated CTR 0.064 → 0.079 (+23.4%) | Hard-coded templates; CTR is `round(0.05 + quality * 0.15, 3)`, with no click data |
-| Attribute coverage | 0.75 in both template groups | No coverage gain |
-| Content filter | Baseline: 100% pass; tuned: 5% pass, 95% warn; both: 0% block | Numeric checks can confuse sales counts with prices; warnings need investigation |
-| Performance formula | p50/p95/p99 318/348/348 ms; 825 tokens/s; 164.94 requests/s; 3300 MB | Arithmetic constants; no endpoint requests or GPU-memory measurement |
-
-The historical GRPO claim (six steps, 288.1 seconds, reward mean/max 0.688/0.798) has no retained training log or checkpoint in this checkout. It is excluded from measured results. That historical run is not reclassified as evidence; a separate verified GRPO implementation check is documented below. The old summary chart is not used as evidence.
 
 ## Live deployment evaluation
 
@@ -79,80 +163,23 @@ The 0.5B GPTQ Int4 run reduced peak CUDA allocation by **52.81%** relative to th
 
 [Complete configurations, raw observations, task counts, kernel classes, versions and failure reasons](docs/verification/local_3060_2026-10-22.json). Successful GPTQ runs used Marlin; AWQ used Triton. The local runtime pins Python 3.11, Torch 2.8.0+cu128, Transformers 4.56.2, GPTQModel 4.2.5, AutoAWQ 0.2.9 and FlashAttention2 2.8.3.post1. These results do not reuse the historical AutoDL improvement percentages.
 
+## Earlier local training
 
-## Installation
+Until version 0.3.0, SFT, DPO and GRPO used hand-written trainers based on [nano-posttrain](https://github.com/AMark-CS/nano-posttrain). They were removed in favor of ms-swift and remain available at commit [`7aba761`](https://github.com/atlasmarkz/ecom-posttrain/tree/7aba761). A companion lab that imports those trainers must stay on that commit.
 
-Run from the repository root. Install a PyTorch build appropriate for your hardware first.
+The two- and three-step runs from October 2026 showed that the code executed, not that a model improved. Their [records](docs/verification/README.md) and [chart](README_charts.png) describe the old code and the old data splits, which leaked products between training and test.
 
-```bash
-python -m pip install -e ../nano-posttrain
-python -m pip install -e . --no-deps
-python -m pip install -r requirements.txt
-```
-
-For a standalone checkout, install the core with `python -m pip install git+https://github.com/AMark-CS/nano-posttrain.git` instead of the sibling editable install. Project documentation is in English; Chinese/English fixtures and task templates are retained for bilingual experiments.
-
-## Reproduce the training checks
-
-```bash
-python -m ecom_posttrain.model.sft_train \
-  --data_path dataset/processed/sft_train.jsonl \
-  --output_dir output/readme_sft --max_steps 2 --max_length 128 \
-  --per_device_batch_size 1 --grad_accum_steps 1
-
-python -m ecom_posttrain.model.dpo_train \
-  --data_path dataset/processed/preference_train.jsonl \
-  --output_dir output/readme_dpo --max_steps 2 --max_length 128 \
-  --max_prompt_length 64 --per_device_batch_size 1 --grad_accum_steps 1 \
-  --ref_device cpu --beta 0.1 --gamma 0.1
-```
-
-Set `WANDB_DISABLED=1` to avoid optional tracking. Set `HF_HUB_OFFLINE=1` only when the model is cached; environment-variable syntax varies by shell.
-
-Use package-qualified modules such as `python -m ecom_posttrain.data.prepare_data --help`. The current `run_pipeline.py` invokes old unqualified modules (`data.*`, `model.*`, etc.), continues after subprocess failures, and writes a completion summary regardless of success. Its exit code and summary are not proof of an end-to-end run.
-
-## Optimization priorities
-
-| Priority | Evidence and proposed change | Acceptance check |
+| | nano-posttrain wrappers | ms-swift |
 | --- | --- | --- |
-| P0: actual model evaluation | Replace reference copying and template generation with base/SFT/DPO inference on identical prompts; retain outputs and checkpoint identities | Recompute metrics from saved predictions; report language/task breakdown, factuality, sample counts, and uncertainty |
-| P0: prevent leakage | Split by product ID before expanding tasks or preference pairs; current test overlap is 51/52 products | Assert disjoint product IDs and inspect duplicate text/image identities |
-| Fixed: GRPO objective (2026-10-21) | Response labels and exact generated token IDs now define the policy objective; the nonnegative KL estimator keeps policy gradients | Gradient/masking/clipping tests, actual DPO-initialized updates, checkpoint generation and cancellation passed; see the GRPO section |
-| P1: connect training stages | The legacy DPO pipeline starts from base; the GRPO stage now targets the actual SFT `step_latest` artifact | Load the intended policy adapter/reference and verify checkpoint identities |
-| P1: reliable orchestration | Old module names, mixed artifact locations, unconditional success reporting | Use package-qualified modules and one artifact root; propagate required-stage failures |
-| P1: factuality filtering | Tuned templates produce 19 warnings out of 20; sources are joined by position | Join by product ID; extract prices, sales, and ratings separately; measure false positives and missed errors |
-| P1: bilingual metrics | Whitespace tokenization and length-based quality proxies distort scores | Use validated language-aware tokenization and blinded factuality/usefulness review |
-| P2: real serving benchmark | Benchmark values come from formulas; deployment scripts generate configuration | Test a running endpoint with warm-up, output-token counts, concurrency, latency distributions, and measured peak memory |
-| P2: multimodal and export validation | Alignment uses random features; adapter directories are not full Hugging Face models | Add real image encoders and image-disjoint evaluation; merge/export adapters and validate quantized quality/loadability |
+| LoRA weights | bfloat16; small updates were rounded away | float32 |
+| LoRA targets | included `lm_head` | attention and MLP layers |
+| DPO start | base model | SFT adapter |
+| Reference policy | second model on CPU | second adapter on the same model |
+| Checkpoint | custom `lora.pt` | PEFT adapter |
 
-These are proposed improvements, not implemented fixes. Establish valid splits and inference evaluation before tuning training duration or throughput.
+## Documentation
 
-## Layout and documentation
-
-- `ecom_posttrain/data/`: synthetic data preparation, cleaning, tagging, splitting.
-- `ecom_posttrain/model/`: SFT/DPO wrappers, experimental GRPO, rule rewards, multimodal demonstration.
-- `ecom_posttrain/generation/`: template generation, filtering, post-processing.
-- `ecom_posttrain/evaluation/`: illustrative metrics, simulated A/B comparison, monitoring scaffolding.
-- `ecom_posttrain/deployment/`: serving configuration, quantization helpers, simulated benchmark.
-- [Project notes](docs/project_readme.md), [technical design](docs/technical_design.md), [experiment design](docs/ab_test_design.md), [verification](docs/verification/README.md).
-- [Software engineering design review](docs/software_engineering_review.md): boundaries, correctness, testing, security, performance, and a prioritized improvement sequence using the Agent Skills workflow.
-
-
-## GRPO training
-
-GRPO is implemented in this application layer and reuses nano-posttrain model, reference and LoRA helpers. The local companion lab at `../sites/ecom-posttrain-lab` exposes it under Method → GRPO. The standalone command is:
-
-```bash
-python -m ecom_posttrain.model.grpo_train --model_name Qwen/Qwen2.5-0.5B --data_path dataset/processed/preference_train.jsonl --model_path output/readme_dpo/latest --output_dir output/grpo_verified --max_steps 3 --group_size 4 --prompts_per_step 1 --max_examples 8 --max_length 128 --max_prompt_length 64 --max_new_tokens 24 --learning_rate 1e-5 --kl_beta 0.02
-```
-
-The selected checkpoint must exist and match the configured base model and LoRA rank/alpha; remove `--model_path` to start from base. Both policy and frozen reference restore that initial adapter. The CLI rejects the old unimplemented `model_based` reward option; the implemented reward is the existing e-commerce rule heuristic plus group diversity.
-
-The original sequence-normalized GRPO objective uses group-standardized rewards, an on-policy probability-ratio surrogate and the differentiable estimator `exp(logp_ref-logp_policy) - (logp_ref-logp_policy) - 1`. Policy gradients pass through the KL term. The trainer performs one update per fresh rollout batch, with dropout disabled, scoring temperature matched to rollout temperature, and exact generated tokens replayed through response-only labels. EOS is included once; post-EOS padding and prompt tokens are excluded. Sequence micro-batches limit memory while preserving equal-sequence normalization. Clipping is inactive on a single fresh-policy update; the standalone loss accepts explicit old-policy values and verifies clipping independently. Reference weights remain frozen. See [TRL's GRPO objective](https://huggingface.co/docs/trl/grpo_trainer#computing-the-loss).
-
-`on_step`, `on_phase` and `should_stop` callbacks support live optimizer metrics, rollout/backpropagation progress and cooperative cancellation. Receipts report completed updates, rule reward mean/min/max, KL, advantages and flat groups. Partial accumulation is discarded on cancellation. A flat-reward group supplies zero relative reward advantage; no fake improvement is reported. The CLI retains `latest/lora.pt`, `grpo_history.json` and an actual-step report. The lab additionally saves immutable step adapters and exposes checkpoint generation.
-
-The retained [2026-10-21 verification](docs/verification/grpo_2026-10-21.json) records three real updates initialized from the existing DPO smoke adapter, 12 completions, checkpoint generation and cancellation preserving a completed update. Training elapsed time was 52.540 seconds and peak allocated VRAM was 1,313.9 MiB on the local RTX 3060 8GB. Reward means were 0.6381 → 0.7423 → 0.6866; all 338 adapter tensors changed and remained finite. These are execution checks, not convergence, human preference or CTR evidence. The seven GRPO unit tests run with `python -m unittest discover -s tests -v` in an environment containing the project and nano-posttrain dependencies.
+[Technical design](docs/technical_design.md) · [experiment design](docs/ab_test_design.md) · [verification records](docs/verification/README.md) · [October 2026 design review](docs/software_engineering_review.md)
 
 ## Maintainer and acknowledgments
 

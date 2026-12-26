@@ -1,0 +1,11 @@
+rlhf_type: dpo
+dataset: [dataset/processed/preference_train.jsonl]
+val_dataset: [dataset/processed/preference_valid.jsonl]
+columns: {chosen: response, rejected: rejected_response}
+beta: 0.1
+# Weight of the chosen-response cross-entropy, the former `gamma`.
+rpo_alpha: 0.1
+num_train_epochs: 1
+learning_rate: 2e-5
+eval_steps: 10
+save_steps: 10

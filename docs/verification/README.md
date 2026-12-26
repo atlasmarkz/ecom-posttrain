@@ -1,12 +1,14 @@
 # Local verification record
 
+> Records of the nano-posttrain trainers and data splits at commit `7aba761`. Run the commands below from that commit; the current checks are in the [main README](../../README.md#verification).
+
 Date: 2026-10-20 (Asia/Shanghai). All commands ran from the ecom-posttrain repository root.
 
 ## Environment and training
 
 Real SFT/DPO runs used Windows, Python 3.12.14, PyTorch 2.11.0+cu128, Transformers 5.19.0, NVIDIA GeForce RTX 3060, and the cached Qwen2.5-0.5B model. The interpreter was `E:/Code/microduck-qwen/.venv/Scripts/python.exe`, with `PYTHONPATH=E:/Code/nano-posttrain`, `HF_HUB_OFFLINE=1`, and `WANDB_DISABLED=1`.
 
-Use the [README commands](../../README.md#reproduce-the-training-checks) to reproduce the two-step wrapper checks. Retained training log excerpts: [SFT](sft_training.txt) and [DPO](dpo_training.txt). The logs show dataset construction, requested optimizer steps, successful checkpoint writing, and wrapper completion. The wrappers' default logging interval is 10, so these two-step runs do not produce per-step loss logs. Checkpoints were inspected locally; they are excluded from the documentation change.
+Use the [README commands](https://github.com/atlasmarkz/ecom-posttrain/blob/7aba761/README.md#reproduce-the-training-checks) to reproduce the two-step wrapper checks. Retained training log excerpts: [SFT](sft_training.txt) and [DPO](dpo_training.txt). The logs show dataset construction, requested optimizer steps, successful checkpoint writing, and wrapper completion. The wrappers' default logging interval is 10, so these two-step runs do not produce per-step loss logs. Checkpoints were inspected locally; they are excluded from the documentation change.
 
 The default Anaconda Python ran the standard-library-only demo modules below. No dependency installation was needed.
 

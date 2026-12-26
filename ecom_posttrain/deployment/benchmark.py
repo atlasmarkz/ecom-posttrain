@@ -12,7 +12,7 @@ ecommerce_project/deployment/benchmark.py
   - 吞吐 / 显存效率（tokens / sec / GB）
 
 运行：
-    python deployment/benchmark.py --model_path output/ecommerce_sft/latest --batch_size 4 --max_new_tokens 256 --num_requests 10
+    python deployment/benchmark.py --model_path output/runs/demo/grpo-merged --batch_size 4 --max_new_tokens 256 --num_requests 10
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ def benchmark(args: argparse.Namespace) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="性能基准测试")
-    parser.add_argument("--model_path", type=str, default="output/ecommerce_sft/latest")
+    parser.add_argument("--model_path", type=str, default="output/runs/demo/grpo-merged")
     parser.add_argument("--batch_size", type=int, default=4)
     parser.add_argument("--max_new_tokens", type=int, default=256)
     parser.add_argument("--num_requests", type=int, default=10)

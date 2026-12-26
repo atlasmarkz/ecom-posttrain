@@ -12,7 +12,7 @@ ecommerce_project/deployment/quantize_model.py
 
 运行：
     # 动态量化（推荐本地环境，零额外依赖）
-    python deployment/quantize_model.py --model_path output/ecommerce_sft/latest --method dynamic --output_dir output/quantized
+    python deployment/quantize_model.py --model_path output/runs/demo/grpo-merged --method dynamic --output_dir output/quantized
 
     # AWQ（需要 autoawq）
     python deployment/quantize_model.py --model_path Qwen/Qwen2.5-0.5B --method awq --output_dir output/awq_int4

@@ -1,0 +1,16 @@
+rlhf_type: grpo
+# Prompts come from the preference split; `meta` reaches the reward functions unchanged.
+dataset: [dataset/processed/preference_train.jsonl]
+external_plugins: [ecom_posttrain/rewards/swift_plugin.py]
+reward_funcs: [ecom_factual, ecom_coverage, ecom_fluency]
+reward_weights: [0.5, 0.3, 0.2]
+num_generations: 8
+max_completion_length: 128
+temperature: 1.0
+top_p: 0.95
+beta: 0.04
+max_steps: 100
+learning_rate: 1e-5
+logging_steps: 1
+save_steps: 25
+log_completions: true

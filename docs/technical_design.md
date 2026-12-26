@@ -4,25 +4,19 @@
 
 `ecom_posttrain.data.prepare_data` constructs synthetic products, behavior, multilingual tasks, and preference pairs. `ecom_posttrain.data.process_data` checks fields/prices, tags products, and writes JSONL splits.
 
-Existing artifacts contain 360 products and 1,080 SFT examples. The processor independently shuffles expanded task records. Training contains 93 of 95 validation product IDs and 51 of 52 test product IDs. Split products before deriving tasks/preferences/multimodal examples, assert disjoint identities, and check duplicate text/images.
+The artifacts contain 360 products and 1,080 SFT examples. Products are split once; SFT, preference and multimodal examples are derived inside each split, so no held-out product reaches any training task (`tests/test_data_splits.py`). Recommendation prompts name only the category and therefore still repeat across splits.
 
 ## Training
 
-SFT/DPO wrappers adapt arguments to `nano_posttrain` configurations. The core implements LoRA and CPU-reference offload; reference labels are aligned with logits. No fixed VRAM saving or speed penalty is established.
+Training is delegated to ms-swift 4.6.2 on Colab. The application owns three things:
 
-DPO loads `model_name` directly and has no SFT adapter argument. A real SFT-to-DPO chain must explicitly restore the intended policy and reference and verify checkpoint identities. The optional `gamma` adds chosen-response cross-entropy; it is not an explicit KL penalty.
+- `training/config.py` merges `configs/` into one ms-swift argument file per stage.
+- `training/runs.py` defines the run directory. A stage record is written only after success and stores its checkpoint relative to the run, so a run survives a move between Drive and another machine.
+- `training/launch.py` starts ms-swift, passes the parent adapter as both the initial policy (`adapters`) and the frozen reference (`ref_adapters`), and resumes from the newest complete checkpoint. When resuming, only the reference is passed again.
 
-SFT saves under `step_latest`, DPO under `latest`. Adapter-only directories are not complete Hugging Face models. Serving/quantization must reconstruct or merge adapters with the matching base.
+ms-swift runs in a subprocess, so application code never depends on its Python API. The exception is `rewards/swift_plugin.py`, which registers the pure functions of `rewards/rules.py` as reward classes. Evaluation uses the same functions.
 
-## Experimental GRPO
-
-The trainer samples response groups, computes rule rewards, and normalizes advantages. Correct the following before interpreting reward trends:
-
-1. The policy token-log-probability call receives an attention mask where response labels are expected.
-2. KL is computed under `torch.no_grad()` with detached policy log-probabilities. Adding it changes the displayed loss but does not constrain policy gradients. The standalone loss also detaches its policy KL term.
-3. A signed sampled log-probability difference alone does not prove a correctly implemented KL objective.
-
-Acceptance requires response/padding-mask tests, group-normalization checks, nonzero KL-gradient checks, and verified checkpoint restoration. Retain configurations, per-step logs, and held-out generations. GRPO was not rerun for this documentation update.
+GRPO generates with Transformers rather than vLLM. Current vLLM releases pin a newer PyTorch than the Colab runtime provides, and the default model is small enough not to need it.
 
 ## Generation and filtering
 
@@ -32,7 +26,7 @@ Filtering checks length, sensitive terms, and heuristic factuality. Source produ
 
 ## Evaluation
 
-`evaluation.evaluate_model` uses references as predictions. Its outputs demonstrate metric computation. Whitespace tokenization is unsuitable for many Chinese sentences; short copied references can still yield zero higher-order n-gram scores.
+`ecom-train evaluate` generates greedy answers with `swift infer` and saves them. `evaluation.evaluate_model` then scores the saved file without loading a model, overall and per task. Predictions are joined to products by question and reference, not by position. Overlap metrics count Chinese per character and English per word.
 
 `evaluation.ab_test` computes heuristic quality/coverage and deterministic simulated CTR. It does not collect clicks, assign traffic, or perform significance tests. Monitoring/performance helpers also contain illustrative values. See [experiment design](ab_test_design.md) for the proposed validation process.
 
@@ -46,4 +40,4 @@ Measure real endpoint requests after warm-up, recording token counts, concurrenc
 
 ## Orchestration
 
-The pipeline uses obsolete unqualified modules and mixes package-relative artifacts with repository-root defaults. Child failures do not stop execution, and its summary lists attempted stages as completed. Use qualified modules, one artifact root, checked dependencies, and failure propagation before treating it as an acceptance check.
+`run_pipeline` covers local work only: `data` and the simulated `demo`. It uses package-qualified modules and stops at the first failing step.

@@ -5,23 +5,13 @@ ecommerce_project/evaluation/evaluate_model.py
 ==============================================
 模型评估脚本（模块 6：评估体系）
 
-技术指标：
-  - ROUGE-1 / ROUGE-2 / ROUGE-L（生成质量）
-  - BLEU（生成质量，n-gram 精确率）
-  - 语义相似度（embedding 余弦，概念性实现）
-  - 事实一致性（价格/品牌/材质与源数据比对）
-  - 多样性（Distinct-1/2）
+对 ``swift infer`` 保存的真实模型预测打分，不加载模型：
+  - ROUGE / BLEU（中文按字、英文按词切分）
+  - 价格正确率与错误率、属性覆盖率、流畅度（与 GRPO 奖励共用规则）
+  - 多样性（Distinct-2）
 
-业务代理指标：
-  - 商品信息覆盖率（生成的描述包含多少关键属性）
-  - 客服响应准确率
-  - 推荐解释采纳率代理
-
-运行：
-    python evaluation/evaluate_model.py \
-        --model_path output/ecommerce_sft/latest \
-        --data_path dataset/processed/sft_test.jsonl \
-        --output_path output/eval_report.json
+通常由 ``python -m ecom_posttrain.training evaluate`` 调用，也可单独运行：
+    python -m ecom_posttrain.evaluation.evaluate_model --predictions_path sft.jsonl
 """
 
 from __future__ import annotations
@@ -42,9 +32,13 @@ except Exception:
 import argparse
 import json
 import math
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
+
+from ecom_posttrain.paths import PROCESSED_DIR
+from ecom_posttrain.rewards.rules import coverage, fluency, price_status
+from ecom_posttrain.text import tokenize
 
 # ---------------------------------------------------------------------------
 # 指标实现
@@ -57,8 +51,8 @@ def _ngrams(tokens: list[str], n: int) -> list[tuple[str, ...]]:
 
 def rouge_n(reference: str, hypothesis: str, n: int = 1) -> float:
     """ROUGE-N F1。"""
-    ref_toks = reference.split()
-    hyp_toks = hypothesis.split()
+    ref_toks = tokenize(reference)
+    hyp_toks = tokenize(hypothesis)
     ref_ngrams = Counter(_ngrams(ref_toks, n))
     hyp_ngrams = Counter(_ngrams(hyp_toks, n))
     if not ref_ngrams or not hyp_ngrams:
@@ -88,8 +82,8 @@ def _lcs_length(a: list[str], b: list[str]) -> int:
 
 
 def rouge_l(reference: str, hypothesis: str) -> float:
-    ref_toks = reference.split()
-    hyp_toks = hypothesis.split()
+    ref_toks = tokenize(reference)
+    hyp_toks = tokenize(hypothesis)
     lcs = _lcs_length(ref_toks, hyp_toks)
     if lcs == 0:
         return 0.0
@@ -100,8 +94,8 @@ def rouge_l(reference: str, hypothesis: str) -> float:
 
 def bleu(reference: str, hypothesis: str, max_n: int = 4) -> float:
     """BLEU（带 brevity penalty 的简化实现）。"""
-    ref_toks = reference.split()
-    hyp_toks = hypothesis.split()
+    ref_toks = tokenize(reference)
+    hyp_toks = tokenize(hypothesis)
     if not hyp_toks:
         return 0.0
     log_precisions = 0.0
@@ -125,42 +119,10 @@ def distinct_n(texts: list[str], n: int = 1) -> float:
     """Distinct-n：所有生成文本中唯一 n-gram 的比例（多样性指标）。"""
     all_ngrams: list[tuple[str, ...]] = []
     for t in texts:
-        all_ngrams.extend(_ngrams(t.split(), n))
+        all_ngrams.extend(_ngrams(tokenize(t), n))
     if not all_ngrams:
         return 0.0
     return len(set(all_ngrams)) / len(all_ngrams)
-
-
-def attribute_coverage(hypothesis: str, source: dict[str, Any] | None) -> float:
-    """商品关键属性覆盖率（业务代理指标）。"""
-    if not source:
-        return 0.0
-    tags = source.get("tags", {}) if isinstance(source, dict) else {}
-    keys = [
-        source.get("brand", ""),
-        source.get("material", "") or tags.get("material", ""),
-        tags.get("category", "") or source.get("category", ""),
-        tags.get("price_band", ""),
-    ]
-    keys = [k for k in keys if k and k not in ("未知", "unknown")]
-    if not keys:
-        return 0.0
-    hit = sum(1 for k in keys if k in hypothesis)
-    return hit / len(keys)
-
-
-def factual_consistency(hypothesis: str, source: dict[str, Any] | None) -> float:
-    """事实一致性：是否包含正确的价格与品牌。"""
-    if not source:
-        return 1.0
-    score = 1.0
-    price = source.get("price")
-    if isinstance(price, (int, float)) and str(price) not in hypothesis:
-        score -= 0.3
-    brand = source.get("brand")
-    if brand and brand not in ("未知", "") and brand not in hypothesis:
-        score -= 0.3
-    return max(0.0, score)
 
 
 # ---------------------------------------------------------------------------
@@ -168,82 +130,81 @@ def factual_consistency(hypothesis: str, source: dict[str, Any] | None) -> float
 # ---------------------------------------------------------------------------
 
 
-def evaluate(predictions: list[str], references: list[str], sources: list[dict] | None = None) -> dict[str, float]:
-    n = min(len(predictions), len(references))
-    predictions, references = predictions[:n], references[:n]
-    sources = (sources or [])[:n]
+def _mean(values: list[float]) -> float:
+    return sum(values) / len(values)
 
-    rouge_1 = sum(rouge_n(r, p, 1) for r, p in zip(references, predictions)) / n
-    rouge_2 = sum(rouge_n(r, p, 2) for r, p in zip(references, predictions)) / n
-    rouge_l_score = sum(rouge_l(r, p) for r, p in zip(references, predictions)) / n
-    bleu_score = sum(bleu(r, p) for r, p in zip(references, predictions)) / n
-    coverage = sum(attribute_coverage(p, s) for p, s in zip(predictions, sources)) / n
-    factual = sum(factual_consistency(p, s) for p, s in zip(predictions, sources)) / n
-    div1 = distinct_n(predictions, 1)
-    div2 = distinct_n(predictions, 2)
 
+def evaluate(predictions: list[str], references: list[str], products: list[dict[str, Any]]) -> dict[str, float]:
+    if not predictions or not len(predictions) == len(references) == len(products):
+        raise ValueError("Predictions, references and products must be non-empty and aligned")
+    pairs = list(zip(references, predictions))
+    status = Counter(price_status(p, m) for p, m in zip(predictions, products))
+    n = len(predictions)
     return {
-        "rouge_1": rouge_1,
-        "rouge_2": rouge_2,
-        "rouge_l": rouge_l_score,
-        "bleu": bleu_score,
-        "attribute_coverage": coverage,
-        "factual_consistency": factual,
-        "distinct_1": div1,
-        "distinct_2": div2,
+        "rouge_1": _mean([rouge_n(r, p, 1) for r, p in pairs]),
+        "rouge_2": _mean([rouge_n(r, p, 2) for r, p in pairs]),
+        "rouge_l": _mean([rouge_l(r, p) for r, p in pairs]),
+        "bleu": _mean([bleu(r, p) for r, p in pairs]),
+        "attribute_coverage": _mean([coverage(p, m) for p, m in zip(predictions, products)]),
+        "fluency": _mean([fluency(p, m) for p, m in zip(predictions, products)]),
+        "price_correct": status["correct"] / n,
+        "price_wrong": status["wrong"] / n,
+        "distinct_2": distinct_n(predictions, 2),
         "num_samples": n,
     }
 
 
+def _read_jsonl(path: str | Path) -> list[dict[str, Any]]:
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def evaluate_file(
+    predictions_path: str | Path,
+    data_path: str | Path = PROCESSED_DIR / "sft_test.jsonl",
+    products_path: str | Path = PROCESSED_DIR / "products_tagged.json",
+) -> dict[str, dict[str, float]]:
+    """评估 ``swift infer`` 的输出，返回总体与分任务指标。
+
+    ms-swift 可能采样或重排数据，因此按（问题, 参考答案）而非行号关联商品。
+    """
+    products = {p["product_id"]: p for p in json.loads(Path(products_path).read_text(encoding="utf-8"))}
+    examples = {(ex["messages"][-2]["content"], ex["messages"][-1]["content"]): ex["meta"] for ex in _read_jsonl(data_path)}
+    groups: dict[str, list[tuple[str, str, dict[str, Any]]]] = defaultdict(list)
+    for row in _read_jsonl(predictions_path):
+        question = next(m["content"] for m in reversed(row["messages"]) if m["role"] == "user")
+        meta = examples[question, row["labels"]]
+        item = (row["response"], row["labels"], products[meta["product_id"]])
+        groups["overall"].append(item)
+        groups[meta["task_type"]].append(item)
+    if not groups:
+        raise ValueError(f"No predictions in {predictions_path}")
+    return {name: evaluate(*map(list, zip(*items))) for name, items in groups.items()}
+
+
+def format_table(reports: dict[str, dict[str, dict[str, float]]]) -> str:
+    """各模型总体指标的 Markdown 对比表。"""
+    columns = ["rouge_l", "attribute_coverage", "fluency", "price_correct", "price_wrong", "num_samples"]
+    lines = ["| model | " + " | ".join(columns) + " |", "| --- |" + " ---: |" * len(columns)]
+    for name, report in reports.items():
+        row = report["overall"]
+        lines.append(f"| {name} | " + " | ".join(f"{row[c]:.3f}" if c != "num_samples" else str(row[c]) for c in columns) + " |")
+    return "\n".join(lines)
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="电商模型评估")
-    parser.add_argument("--model_path", type=str, default="output/ecommerce_sft/latest")
-    parser.add_argument("--data_path", type=str, required=True)
+    parser = argparse.ArgumentParser(description="评估 swift infer 生成的预测")
+    parser.add_argument("--predictions_path", type=str, required=True)
+    parser.add_argument("--data_path", type=str, default=str(PROCESSED_DIR / "sft_test.jsonl"))
+    parser.add_argument("--products_path", type=str, default=str(PROCESSED_DIR / "products_tagged.json"))
     parser.add_argument("--output_path", type=str, default="output/eval_report.json")
-    parser.add_argument("--max_samples", type=int, default=200)
     args = parser.parse_args()
 
-    with open(args.data_path, encoding="utf-8") as f:
-        if args.data_path.endswith(".jsonl"):
-            data = [json.loads(line) for line in f if line.strip()]
-        else:
-            data = json.load(f)
-    data = data[: args.max_samples]
-
-    predictions: list[str] = []
-    references: list[str] = []
-    sources: list[dict] = []
-
-    for ex in data:
-        if "messages" in ex:
-            user = ex["messages"][0]["content"]
-            ref = ex["messages"][-1]["content"]
-        else:
-            user = ex.get("prompt", "")
-            ref = ex.get("chosen", "")
-        # 模拟推理输出
-        predictions.append(ref)  # 真实环境中替换为 model.generate(...)
-        references.append(ref)
-        sources.append(ex.get("meta", {}))
-
-    metrics = evaluate(predictions, references, sources)
-    report = {
-        "model_path": args.model_path,
-        "data_path": args.data_path,
-        "metrics": metrics,
-        "metric_groups": {
-            "技术指标": ["rouge_1", "rouge_2", "rouge_l", "bleu"],
-            "业务代理指标": ["attribute_coverage", "factual_consistency"],
-            "多样性指标": ["distinct_1", "distinct_2"],
-        },
-    }
+    report = evaluate_file(args.predictions_path, args.data_path, args.products_path)
     out_path = Path(args.output_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(report, f, ensure_ascii=False, indent=2)
-
-    print("📈 评估完成")
-    print(json.dumps(metrics, ensure_ascii=False, indent=2))
+    out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
     print(f"  报告已保存：{out_path.resolve()}")
     return 0
 

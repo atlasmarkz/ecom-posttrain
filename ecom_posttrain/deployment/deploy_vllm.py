@@ -16,7 +16,7 @@ vLLM 服务化部署脚本（模块 7：推理优化与部署）
     python -m vllm.entrypoints.api_server --model Qwen/Qwen2.5-0.5B --port 8000
 
     # 本脚本用于生成部署配置与测试脚本：
-    python deployment/deploy_vllm.py --model_path output/ecommerce_sft/latest --port 8000 --output_dir output/deploy_config
+    python deployment/deploy_vllm.py --model_path output/runs/demo/grpo-merged --port 8000 --output_dir output/deploy_config
 """
 
 from __future__ import annotations
@@ -121,7 +121,7 @@ def generate_start_script(output_dir: Path, config: dict) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="vLLM 部署配置生成")
-    parser.add_argument("--model_path", type=str, default="output/ecommerce_sft/latest")
+    parser.add_argument("--model_path", type=str, default="output/runs/demo/grpo-merged")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--batch_size", type=int, default=8)
     parser.add_argument("--output_dir", type=str, default="output/deploy_config")
