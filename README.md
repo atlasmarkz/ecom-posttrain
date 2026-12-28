@@ -4,7 +4,7 @@
 
 Post-training for e-commerce search relevance: given a query and a product, predict one of four relevance levels. The labels are real Kuaishou search data, and the stages follow Taobao's TaoSR1: SFT with reasoning → DPO → GRPO. Training uses [ms-swift](https://github.com/modelscope/ms-swift) on Google Colab.
 
-**Status:** the whole chain has run on a Colab T4 with 20,000 training rows. **SFT with extra weight on the label reaches macro-F1 0.609**, against 0.593 for learning the labels alone and 0.507 for SFT without that weight. The weight is now the default. DPO and GRPO bring no measurable gain on top: 0.613 and 0.604. See [Results](#results).
+**Status:** the whole chain has run on a Colab T4 with 20,000 training rows. **SFT with extra weight on the label reaches macro-F1 0.609**, against 0.593 for learning the labels alone and 0.507 for SFT without that weight. The weight is now the default. DPO and GRPO bring no measurable gain on top: 0.613 and 0.604. See [Results](#results). The trained adapters are on [Hugging Face](https://huggingface.co/atlasmarkz/ecom-posttrain).
 
 ## Task and data
 
@@ -141,6 +141,8 @@ Trained on 2026-12-27 and 28 on a Colab T4: 20,000 training rows, all 4,643 test
 | SFT, label weight 33 → DPO | **0.613** | 0.599–0.628 | **0.633** | 0.826 |
 | SFT, label weight 33 → DPO → GRPO | 0.604 | 0.589–0.619 | 0.628 | 0.827 |
 | Qwen3.5-4B teacher, untrained | 0.368 | 0.352–0.383 | 0.432 | 0.712 |
+
+The adapters of all trained models in this table are in [atlasmarkz/ecom-posttrain](https://huggingface.co/atlasmarkz/ecom-posttrain) on Hugging Face, with an example of how to load them. Start with `20k/sft`.
 
 Macro-F1 averages the four labels equally. AUC treats label 3 as positive. Intervals resample the test rows; they do not cover variation between training runs. Differences below are 95% intervals on the same rows.
 
