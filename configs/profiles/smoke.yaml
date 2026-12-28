@@ -5,9 +5,13 @@ common:
   logging_steps: 1
   eval_steps: 2
   save_steps: 2
-  max_length: 256
   dataloader_num_workers: 0
   per_device_train_batch_size: 2
   per_device_eval_batch_size: 2
   gradient_accumulation_steps: 1
 grpo: {num_generations: 2, max_completion_length: 8}
+# ms-swift's own server needs no vLLM.
+serving:
+  engine: swift
+  serve_args: [--infer_backend, transformers, --torch_dtype, float32, --enable_thinking, "false"]
+  concurrency: 4

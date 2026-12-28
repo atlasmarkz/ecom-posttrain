@@ -1,1 +1,1 @@
-"""E-commerce reward rules and their ms-swift registration."""
+"""Reward functions loaded by ms-swift."""

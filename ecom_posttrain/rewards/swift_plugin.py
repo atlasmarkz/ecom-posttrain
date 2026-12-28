@@ -1,17 +1,14 @@
-"""Registers the reward rules with ms-swift. Loaded through ``external_plugins``."""
+"""Registers the relevance reward with ms-swift. Loaded through ``external_plugins``."""
 from swift.rewards import ORM, orms
 
-from ecom_posttrain.rewards.rules import RULES
+from ecom_posttrain.relevance.task import parse_label
 
 
-def _reward(rule):
-    class RuleReward(ORM):
-        def __call__(self, completions, meta, **kwargs):
-            return [rule(text, m) for text, m in zip(completions, meta)]
+class Relevance(ORM):
+    """1 when the answer starts with the human label, otherwise 0."""
 
-    RuleReward.__name__ = f"Ecom{rule.__name__.title()}"
-    return RuleReward
+    def __call__(self, completions, relevance, **kwargs):
+        return [float(parse_label(text) == int(label)) for text, label in zip(completions, relevance)]
 
 
-for _name, _rule in RULES.items():
-    orms[f"ecom_{_name}"] = _reward(_rule)
+orms["relevance"] = Relevance

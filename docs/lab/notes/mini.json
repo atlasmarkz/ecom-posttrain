@@ -1,0 +1,14 @@
+{
+  "title": "2,000 training rows",
+  "date": "2026-12-26",
+  "hardware": "Colab T4",
+  "student": "Qwen3-1.7B",
+  "headline": "At 2,000 rows, no stage beats learning the labels alone",
+  "findings": [
+    "Human labels help most: 2,000 of them double the macro-F1 of the untrained student.",
+    "Adding the teacher's reasoning (SFT) scores slightly below the label-only baseline.",
+    "DPO shifts the labels, not the ranking. It answers 2 for 852 of 1,000 rows while the AUC stays level. The cause is unknown.",
+    "GRPO mostly undoes the DPO shift. Its gain over SFT is within the noise."
+  ],
+  "caveat": "One training seed, a 4B teacher and 30 GRPO steps. The intervals cover the choice of test rows, not variation between training runs."
+}

@@ -12,11 +12,12 @@ from typing import Any
 
 import yaml
 
-from ecom_posttrain.paths import PROCESSED_DIR, REPO_ROOT
+from ecom_posttrain.paths import REPO_ROOT
 from ecom_posttrain.training.config import build_config
 from ecom_posttrain.training.runs import Run
 
-PARENT = {"sft": "base", "dpo": "sft", "grpo": "dpo"}
+PARENT = {"label": "base", "sft": "base", "dpo": "sft", "grpo": "dpo"}
+SUPERVISED = ("label", "sft")
 
 
 def on_colab() -> bool:
@@ -67,21 +68,21 @@ def train(run: Run, stage: str, profile: str, overrides: dict[str, Any], parent:
 
     parent = parent or PARENT[stage]
     adapter = resolve_adapter(run, parent)
-    config = build_config(stage, profile, overrides)
+    config = build_config(stage, profile, overrides, run.data_dir)
     config.update(output_dir=str(run.stage_dir(stage)), add_version=False)
     resume = run.last_checkpoint(stage)
     if resume:
         config["resume_from_checkpoint"] = str(resume)
     elif adapter:
         config["adapters"] = [str(adapter)]
-    if adapter and stage != "sft":
+    if adapter and stage not in SUPERVISED:
         # The reference policy stays at the parent checkpoint, also when resuming.
         config["ref_adapters"] = [str(adapter)]
 
     run.dir.mkdir(parents=True, exist_ok=True)
     config_path = run.config_path(stage)
     config_path.write_text(yaml.safe_dump(config, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    swift("sft" if stage == "sft" else "rlhf", str(config_path))
+    swift("sft" if stage in SUPERVISED else "rlhf", str(config_path))
 
     checkpoint = run.selected_checkpoint(stage)
     run.write_record(stage, {
@@ -99,36 +100,38 @@ def train(run: Run, stage: str, profile: str, overrides: dict[str, Any], parent:
 
 def _model_args(run: Run, source: str, model: str) -> list[str]:
     adapter = resolve_adapter(run, source)
-    return ["--adapters", str(adapter)] if adapter else ["--model", model, "--use_hf", "true"]
+    # The base model comes from Hugging Face in training; without this flag
+    # ms-swift downloads a second copy from ModelScope.
+    return [*(["--adapters", str(adapter)] if adapter else ["--model", model]), "--use_hf", "true"]
 
 
-def predict(run: Run, source: str, profile: str, overrides: dict[str, Any], limit: int | None = None) -> Path:
-    """Greedy predictions of ``base`` or a finished stage on the SFT test split."""
+def predict(run: Run, source: str, profile: str, overrides: dict[str, Any]) -> Path:
+    """Label the test split with ``base`` or a finished stage; one token per row is enough."""
     require_colab(profile)
     config = build_config("sft", profile, overrides)
     output = run.dir / "eval" / f"{source}.jsonl"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.unlink(missing_ok=True)  # ms-swift appends to an existing file
-    args = [
-        *_model_args(run, source, config["model"]),
+    swift(
+        "infer", *_model_args(run, source, config["model"]),
         "--torch_dtype", config["torch_dtype"],
-        "--val_dataset", str(PROCESSED_DIR / "sft_test.jsonl"),
+        "--enable_thinking", "false",
+        "--val_dataset", str(run.data_dir / "label_test.jsonl"),
         "--load_data_args", "false",
         "--result_path", str(output),
         "--stream", "false",
         "--temperature", "0",
-        "--max_new_tokens", "8" if profile == "smoke" else "128",
-        "--max_batch_size", "16",
-    ]
-    if limit:
-        args += ["--val_dataset_sample", str(limit)]
-    swift("infer", *args)
+        "--max_new_tokens", "1",
+        "--logprobs", "true",
+        "--top_logprobs", "20",
+        "--max_batch_size", str(config["per_device_eval_batch_size"]),
+    )
     return output
 
 
 def merge(run: Run, stage: str) -> Path:
     """Merge a stage's adapter into a standalone Hugging Face model."""
     output = run.dir / f"{stage}-merged"
-    swift("export", "--adapters", str(run.checkpoint(stage)), "--merge_lora", "true",
+    swift("export", "--adapters", str(run.checkpoint(stage)), "--use_hf", "true", "--merge_lora", "true",
           "--output_dir", str(output), "--exist_ok", "true")
     return output

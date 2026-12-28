@@ -1,0 +1,6 @@
+# Serves the merged SFT model to sample several answers per training row.
+engine: vllm
+serve_args: [--max-model-len, 2048, --gpu-memory-utilization, 0.9]
+request:
+  chat_template_kwargs: {enable_thinking: false}
+concurrency: 128

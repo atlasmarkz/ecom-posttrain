@@ -1,16 +1,16 @@
 rlhf_type: grpo
-# Prompts come from the preference split; `meta` reaches the reward functions unchanged.
-dataset: [dataset/processed/preference_train.jsonl]
+# Label-balanced rows that the SFT model answers right only some of the time.
+# `relevance` holds the human label and reaches the reward function unchanged.
+dataset: ["{data}/grpo_train.jsonl"]
 external_plugins: [ecom_posttrain/rewards/swift_plugin.py]
-reward_funcs: [ecom_factual, ecom_coverage, ecom_fluency]
-reward_weights: [0.5, 0.3, 0.2]
+reward_funcs: [relevance]
 num_generations: 8
-max_completion_length: 128
+max_completion_length: 256
 temperature: 1.0
 top_p: 0.95
 beta: 0.04
-max_steps: 100
+max_steps: 200
 learning_rate: 1e-5
 logging_steps: 1
-save_steps: 25
+save_steps: 50
 log_completions: true

@@ -1,5 +1,6 @@
 """Run directory: one folder per run, one record per finished stage.
 
+    <root>/<run>/data/              splits, reasoning, samples and training files
     <root>/<run>/sft.yaml           resolved ms-swift arguments
     <root>/<run>/sft/checkpoint-*   ms-swift output
     <root>/<run>/sft.json           written only when the stage succeeded
@@ -28,6 +29,10 @@ class Run:
     @property
     def dir(self) -> Path:
         return self.root / self.name
+
+    @property
+    def data_dir(self) -> Path:
+        return self.dir / "data"
 
     def stage_dir(self, stage: str) -> Path:
         return self.dir / stage

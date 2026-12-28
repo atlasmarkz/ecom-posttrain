@@ -1,6 +1,12 @@
 # 16 GB, no native bfloat16.
 common:
   torch_dtype: float16
-sft: {per_device_train_batch_size: 8, per_device_eval_batch_size: 16, gradient_accumulation_steps: 1}
-dpo: {per_device_train_batch_size: 4, per_device_eval_batch_size: 8, gradient_accumulation_steps: 2}
-grpo: {per_device_train_batch_size: 8, gradient_accumulation_steps: 2}
+label: {per_device_train_batch_size: 8, per_device_eval_batch_size: 16, gradient_accumulation_steps: 4}
+sft: {per_device_train_batch_size: 8, per_device_eval_batch_size: 16, gradient_accumulation_steps: 4}
+dpo: {per_device_train_batch_size: 2, per_device_eval_batch_size: 4, gradient_accumulation_steps: 8}
+# 16 x 4 ran out of memory at step 183, on a batch with a very long answer.
+grpo: {per_device_train_batch_size: 8, gradient_accumulation_steps: 8}
+# A 9B teacher does not fit.
+serving:
+  model: Qwen/Qwen3.5-4B
+  concurrency: 48

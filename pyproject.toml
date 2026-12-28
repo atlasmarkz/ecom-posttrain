@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ecom-posttrain"
 version = "0.3.0"
-description = "E-commerce LLM post-training demo: SFT, DPO and GRPO with ms-swift on Google Colab"
+description = "E-commerce search relevance post-training: SFT, DPO and GRPO with ms-swift on Google Colab"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
