@@ -1,5 +1,7 @@
 # Software engineering design review
 
+> Historical review of the code at commit `7aba761`. Version 0.3.0 replaced the trainers with ms-swift and addressed failure propagation, the checkpoint chain, product leakage and evaluation on copied references. Links to removed files point to that commit.
+
 Reviewed on 2026-10-20 with `using-agent-skills` to select the workflow and `code-review-and-quality` to assess correctness, readability, architecture, security, and performance. Evidence consists of source inspection and the [retained verification record](verification/README.md). This update documents findings; it does not implement the proposed runtime changes.
 
 ## Design assessment
@@ -12,31 +14,31 @@ The current system is nevertheless a collection of demonstrations rather than a 
 
 ### High: orchestration reports success independently of stage success
 
-[run_pipeline.run](../ecom_posttrain/run_pipeline.py#L36) prints a warning after a nonzero subprocess result and returns normally. The final `completed_steps` list is built from skip flags, not successful results. Child invocations use old unqualified module names, while datasets/outputs are placed under the package directory and other commands default to repository-root paths. This allows stale artifacts or failed stages to produce an apparent successful run.
+[run_pipeline.run](https://github.com/atlasmarkz/ecom-posttrain/blob/7aba761/ecom_posttrain/run_pipeline.py#L36) prints a warning after a nonzero subprocess result and returns normally. The final `completed_steps` list is built from skip flags, not successful results. Child invocations use old unqualified module names, while datasets/outputs are placed under the package directory and other commands default to repository-root paths. This allows stale artifacts or failed stages to produce an apparent successful run.
 
 Use one explicit artifact root and package-qualified modules. Stop on a failed required stage, record the real exit status, and validate each required output before starting its consumer. A simple ordered loop with checked subprocess calls is sufficient; no scheduler framework is needed. Acceptance: deliberately failing one stage produces a nonzero pipeline exit and downstream stages do not run or appear as completed.
 
 ### High: checkpoint contracts break the intended training chain
 
-The [DPO wrapper](../ecom_posttrain/model/dpo_train.py) builds `DPOConfig` using the base `model_name`; it does not accept or restore the SFT adapter. The pipeline points GRPO/deployment at `latest`, while SFT writes `step_latest`. Adapter-only directories also cannot be assumed to be full Hugging Face models by [quantize_model](../ecom_posttrain/deployment/quantize_model.py).
+The [DPO wrapper](https://github.com/atlasmarkz/ecom-posttrain/blob/7aba761/ecom_posttrain/model/dpo_train.py) builds `DPOConfig` using the base `model_name`; it does not accept or restore the SFT adapter. The pipeline points GRPO/deployment at `latest`, while SFT writes `step_latest`. Adapter-only directories also cannot be assumed to be full Hugging Face models by [quantize_model](https://github.com/atlasmarkz/ecom-posttrain/blob/7aba761/ecom_posttrain/deployment/quantize_model.py).
 
 Make stages consume the actual checkpoint path returned by training. Specify artifact type, base identifier/revision, adapter configuration, and intended frozen reference. Add one explicit reconstruction/merge step before consumers needing full weights. Acceptance: checksum adapter identity at every transition, test SFT-to-DPO initialization, and load the exported model in a fresh process before benchmarking it.
 
 ### High: GRPO has an invalid masking call and no KL gradient
 
-In [GRPOTrainer.grpo_loss](../ecom_posttrain/model/grpo_train.py#L248), the policy `_token_logps` receives `attn` instead of response labels. The KL quantity is computed under `no_grad` with a detached policy term. The [standalone objective](../ecom_posttrain/model/grpo_loss.py#L20) also detaches the policy KL term and duplicates objective logic, creating another place for fixes to diverge.
+In [GRPOTrainer.grpo_loss](https://github.com/atlasmarkz/ecom-posttrain/blob/7aba761/ecom_posttrain/model/grpo_train.py#L248), the policy `_token_logps` receives `attn` instead of response labels. The KL quantity is computed under `no_grad` with a detached policy term. The [standalone objective](https://github.com/atlasmarkz/ecom-posttrain/blob/7aba761/ecom_posttrain/model/grpo_loss.py#L20) also detaches the policy KL term and duplicates objective logic, creating another place for fixes to diverge.
 
 Correct the response mask, make the intended KL estimator differentiable, and keep one canonical objective used by the trainer and tests. Acceptance: masked prompt/padding tokens contribute nothing, reward ordering changes policy gradients as expected, and changing `kl_beta` changes the gradient when policy/reference differ. No reward trend should be interpreted until these tests pass.
 
 ### High: evaluation does not measure inference and product identity leaks
 
-[evaluate_model](../ecom_posttrain/evaluation/evaluate_model.py#L225) copies references into predictions. [generate_content](../ecom_posttrain/generation/generate_content.py) uses hard-coded baseline/tuned templates. [process_data](../ecom_posttrain/data/process_data.py#L349) expands tasks before splitting; 51 of 52 unique test products also occur in training. Benchmark values and CTR are formulas, not measured server behavior or events.
+[evaluate_model](https://github.com/atlasmarkz/ecom-posttrain/blob/7aba761/ecom_posttrain/evaluation/evaluate_model.py#L225) copies references into predictions. [generate_content](https://github.com/atlasmarkz/ecom-posttrain/blob/7aba761/ecom_posttrain/generation/generate_content.py) uses hard-coded baseline/tuned templates. [process_data](https://github.com/atlasmarkz/ecom-posttrain/blob/7aba761/ecom_posttrain/data/process_data.py#L349) expands tasks before splitting; 51 of 52 unique test products also occur in training. Benchmark values and CTR are formulas, not measured server behavior or events.
 
 Separate demo mode from actual model inference in artifact metadata and report labels. Split source products before all task expansion. Keep model inference separate from pure metric calculation so saved predictions can be independently audited. Acceptance: zero product-ID intersection across splits, saved base/tuned predictions with model identity, and a metric regression check showing that changing predictions changes scores. Retain a small template demo only if clearly labeled.
 
 ### Medium: data association and fallback semantics are weak boundaries
 
-[content_filter.main](../ecom_posttrain/generation/content_filter.py) attaches source records by list index; reordering/subsetting can validate text against another product. Numeric factuality checks can interpret sales as price. The measured tuned-template warning count is 19/20, which is a prompt for error analysis, not proof of guardrail quality. Quantization fallbacks also change the requested backend and need explicit reporting.
+[content_filter.main](https://github.com/atlasmarkz/ecom-posttrain/blob/7aba761/ecom_posttrain/generation/content_filter.py) attaches source records by list index; reordering/subsetting can validate text against another product. Numeric factuality checks can interpret sales as price. The measured tuned-template warning count is 19/20, which is a prompt for error analysis, not proof of guardrail quality. Quantization fallbacks also change the requested backend and need explicit reporting.
 
 Join by product ID, reject missing/duplicate IDs at the boundary, and extract typed facts. Return structured violation types instead of relying on text fragments for severity. Distinguish requested/effective quantization method and stop if the fallback is unacceptable. Acceptance: permuted inputs preserve matching, ambiguous records fail visibly, and a labeled factuality set reports both false positives and missed errors.
 
@@ -48,7 +50,7 @@ Keep the application-to-core dependency direction, but define a small supported 
 
 ### Medium: deployment configuration is mistaken for enforcement
 
-[deploy_vllm](../ecom_posttrain/deployment/deploy_vllm.py) writes configuration plus example launch/client scripts. Cache, rate-limit, load-balance, and filter fields are declarations; this code does not wire them into a live request path. Launch/client compatibility and model export need an actual integration check.
+[deploy_vllm](https://github.com/atlasmarkz/ecom-posttrain/blob/7aba761/ecom_posttrain/deployment/deploy_vllm.py) writes configuration plus example launch/client scripts. Cache, rate-limit, load-balance, and filter fields are declarations; this code does not wire them into a live request path. Launch/client compatibility and model export need an actual integration check.
 
 Choose one supported local serving path, verify a health check and one generated completion, and connect only the protections that the service truly enforces. Treat model paths, generated shell commands, and external requests as trust boundaries. A documented local prototype does not require production authentication infrastructure, but it must not claim those controls are active.
 

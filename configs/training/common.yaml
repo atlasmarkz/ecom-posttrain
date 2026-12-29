@@ -1,0 +1,18 @@
+# Shared by every training stage. Precedence: common < stage < profile < --set.
+# {data} is the data directory of the run.
+model: Qwen/Qwen3-1.7B
+use_hf: true
+# Qwen3 is a hybrid model: answer directly, without a <think> block.
+enable_thinking: false
+tuner_type: lora
+target_modules: [all-linear]
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.05
+max_length: 768
+warmup_ratio: 0.05
+seed: 42
+logging_steps: 10
+save_total_limit: 2
+dataloader_num_workers: 2
+report_to: [tensorboard]

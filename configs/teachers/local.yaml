@@ -1,0 +1,8 @@
+# Served on the Colab GPU with vLLM. Try another model with
+#   --teacher-set model=Qwen/Qwen3.5-4B
+engine: vllm
+model: Qwen/Qwen3.5-9B
+serve_args: [--max-model-len, 2048, --gpu-memory-utilization, 0.92, --language-model-only]
+request:
+  chat_template_kwargs: {enable_thinking: false}
+concurrency: 128

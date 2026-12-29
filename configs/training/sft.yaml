@@ -1,0 +1,11 @@
+# The same rows as `label`, with the teacher's reasoning after the label.
+dataset: ["{data}/sft_train.jsonl"]
+val_dataset: ["{data}/sft_valid.jsonl"]
+# Counts the label token 33 times, so that the reasoning does not drown it out.
+# `--set loss_scale=default` turns this off.
+external_plugins: [ecom_posttrain/training/label_weight_plugin.py]
+loss_scale: label_first
+num_train_epochs: 2
+learning_rate: 1e-4
+eval_steps: 200
+save_steps: 200

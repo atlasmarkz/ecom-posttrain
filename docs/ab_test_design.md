@@ -4,7 +4,7 @@ This is a proposed validation plan. The current `ecom_posttrain.evaluation.ab_te
 
 ## Offline prerequisite
 
-Create product-disjoint splits before expanding tasks. Current fixtures have 54 SFT test examples and 18 preference test examples; they are synthetic and overlap training products.
+Current fixtures have 54 SFT test examples and 18 preference test examples. They are synthetic and share no products with the training data.
 
 Generate base/SFT/DPO outputs on identical held-out prompts with matching decoding settings and logged checkpoint identities. Evaluate the complete selected sample rather than the first 20 products used by the template demo. Report sample counts and language/task breakdowns.
 

@@ -1,0 +1,7 @@
+# Baseline: learn the human label only, without reasoning.
+dataset: ["{data}/label_train.jsonl"]
+val_dataset: ["{data}/label_valid.jsonl"]
+num_train_epochs: 2
+learning_rate: 1e-4
+eval_steps: 200
+save_steps: 200

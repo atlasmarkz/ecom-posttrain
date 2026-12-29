@@ -39,7 +39,7 @@ import random
 import re
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 random.seed(42)
 
@@ -269,18 +269,30 @@ def to_multimodal(products: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # 切分
 # ---------------------------------------------------------------------------
 
-def split_dataset(data: list[Any], valid_ratio: float, test_ratio: float = 0.0) -> dict[str, list[Any]]:
-    """按比例切分并打乱。"""
-    data = list(data)
-    random.shuffle(data)
-    n = len(data)
+def split_products(
+    products: list[dict[str, Any]], valid_ratio: float, test_ratio: float = 0.0
+) -> dict[str, list[dict[str, Any]]]:
+    """按商品切分。所有任务由同一份切分派生，避免同一商品跨训练集与测试集。"""
+    products = list(products)
+    random.shuffle(products)
+    n = len(products)
     n_valid = int(n * valid_ratio)
     n_test = int(n * test_ratio)
     return {
-        "train": data[: n - n_valid - n_test],
-        "valid": data[n - n_valid - n_test: n - n_test],
-        "test": data[n - n_test:],
+        "train": products[: n - n_valid - n_test],
+        "valid": products[n - n_valid - n_test: n - n_test],
+        "test": products[n - n_test:],
     }
+
+
+def build_splits(
+    product_splits: dict[str, list[dict[str, Any]]], build: Callable[[list[dict[str, Any]]], list[dict[str, Any]]]
+) -> dict[str, list[dict[str, Any]]]:
+    """在每个商品切分内展开样本并打乱。"""
+    splits = {name: build(products) for name, products in product_splits.items()}
+    for examples in splits.values():
+        random.shuffle(examples)
+    return splits
 
 
 def save_jsonl(data: list[Any], path: Path) -> None:
@@ -346,20 +358,18 @@ def main() -> None:
 
     # ---- 统一格式 + 切分 ----
     print("[4/5] 统一格式转换与数据集切分...")
-    sft_unified = to_unified_sft(tagged)
-    sft_splits = split_dataset(sft_unified, args.valid_ratio, args.test_ratio)
+    product_splits = split_products(tagged, args.valid_ratio, args.test_ratio)
+    sft_splits = build_splits(product_splits, to_unified_sft)
     for name, split in sft_splits.items():
         save_jsonl(split, out_dir / f"sft_{name}.jsonl")
     print(f"       SFT: train={len(sft_splits['train'])} valid={len(sft_splits['valid'])} test={len(sft_splits['test'])}")
 
-    pref_unified = to_unified_preference(tagged)
-    pref_splits = split_dataset(pref_unified, args.valid_ratio, args.test_ratio)
+    pref_splits = build_splits(product_splits, to_unified_preference)
     for name, split in pref_splits.items():
         save_jsonl(split, out_dir / f"preference_{name}.jsonl")
     print(f"       Pref: train={len(pref_splits['train'])} valid={len(pref_splits['valid'])} test={len(pref_splits['test'])}")
 
-    mm_unified = to_multimodal(tagged)
-    mm_splits = split_dataset(mm_unified, args.valid_ratio, args.test_ratio)
+    mm_splits = build_splits(product_splits, to_multimodal)
     for name, split in mm_splits.items():
         save_jsonl(split, out_dir / f"multimodal_{name}.jsonl")
     print(f"       MM:   train={len(mm_splits['train'])} valid={len(mm_splits['valid'])} test={len(mm_splits['test'])}")
@@ -377,7 +387,7 @@ def main() -> None:
         "sft_examples": {k: len(v) for k, v in sft_splits.items()},
         "preference_examples": {k: len(v) for k, v in pref_splits.items()},
         "task_distribution": dict(
-            Counter(ex["meta"]["task_type"] for ex in sft_unified)
+            Counter(ex["meta"]["task_type"] for split in sft_splits.values() for ex in split)
         ),
     }
     with open(out_dir / "data_report.json", "w", encoding="utf-8") as f:

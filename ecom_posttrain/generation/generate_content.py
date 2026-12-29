@@ -19,7 +19,7 @@ ecommerce_project/generation/generate_content.py
 
 运行示例：
     python generation/generate_content.py \
-        --model_path output/ecommerce_sft/latest \
+        --model_path output/runs/demo/grpo-merged \
         --input_path dataset/processed/products_tagged.json \
         --task describe \
         --output_path output/generated_descriptions.json \
@@ -48,7 +48,7 @@ from pathlib import Path
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="电商内容生成服务")
-    parser.add_argument("--model_path", type=str, default="output/ecommerce_sft/latest",
+    parser.add_argument("--model_path", type=str, default="output/runs/demo/grpo-merged",
                         help="微调模型路径或 HuggingFace 模型名")
     parser.add_argument("--input_path", type=str, required=True,
                         help="输入数据（商品信息 JSON 或 JSONL）")

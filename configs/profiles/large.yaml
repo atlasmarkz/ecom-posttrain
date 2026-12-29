@@ -1,0 +1,8 @@
+# L4 / G4 / A100 / H100: 22 GB or more with native bfloat16.
+common:
+  torch_dtype: bfloat16
+label: {per_device_train_batch_size: 32, per_device_eval_batch_size: 64, gradient_accumulation_steps: 1}
+sft: {per_device_train_batch_size: 32, per_device_eval_batch_size: 64, gradient_accumulation_steps: 1}
+dpo: {per_device_train_batch_size: 8, per_device_eval_batch_size: 16, gradient_accumulation_steps: 2}
+# Batch sizes count generated answers: 64 answers, 8 prompts per step.
+grpo: {per_device_train_batch_size: 32, gradient_accumulation_steps: 2}

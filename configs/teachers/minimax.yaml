@@ -1,0 +1,8 @@
+# MiniMax plan key. Needs `export MINIMAX_API_KEY=...`; never put the key in this file.
+# DeepSeek-Flash is the cheapest model there that can answer without thinking.
+base_url: https://api.minimax.cn/v1
+model: DeepSeek-Flash
+api_key_env: MINIMAX_API_KEY
+request:
+  thinking: {type: disabled}
+concurrency: 4

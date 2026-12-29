@@ -1,0 +1,7 @@
+# Hosted API. Needs `export DEEPSEEK_API_KEY=...`; never put the key in this file.
+base_url: https://api.deepseek.com
+model: deepseek-flash
+api_key_env: DEEPSEEK_API_KEY
+request:
+  thinking: {type: disabled}
+concurrency: 32

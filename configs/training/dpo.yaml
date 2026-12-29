@@ -1,0 +1,10 @@
+rlhf_type: dpo
+dataset: ["{data}/dpo_train.jsonl"]
+val_dataset: ["{data}/dpo_valid.jsonl"]
+beta: 0.1
+# Weight of the chosen-response cross-entropy; keeps the answer format stable.
+rpo_alpha: 0.1
+num_train_epochs: 1
+learning_rate: 2e-5
+eval_steps: 50
+save_steps: 50
