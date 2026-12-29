@@ -3,6 +3,7 @@
   "date": "2026-12-26",
   "hardware": "Colab T4",
   "student": "Qwen3-1.7B",
+  "names": {"sft": "SFT, equal weights"},
   "headline": "At 2,000 rows, no stage beats learning the labels alone",
   "findings": [
     "Human labels help most: 2,000 of them double the macro-F1 of the untrained student.",

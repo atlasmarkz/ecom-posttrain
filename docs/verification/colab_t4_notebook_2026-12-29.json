@@ -1,0 +1,168 @@
+{
+ "date": "2026-12-29",
+ "purpose": "Check that notebooks/train_on_colab.ipynb runs from the first cell to the last. The scores say nothing about the method at this size.",
+ "environment": {
+  "gpu": "Colab T4 16 GB",
+  "student": "Qwen/Qwen3-1.7B",
+  "teacher": "Qwen/Qwen3.5-4B"
+ },
+ "code": "6cb7874 (main)",
+ "changes_to_the_notebook": [
+  "TRAIN_SIZE = 1000",
+  "prepare: --test-size 300",
+  "grpo: --set max_steps=10, called separately from dpo"
+ ],
+ "executed_with": "nbclient on the Colab machine, not the browser",
+ "total_minutes": 94,
+ "step_minutes": {
+  "setup": 0.5,
+  "teacher_environment": 1.6,
+  "label": 11.6,
+  "reason": 24.8,
+  "sft": 13.1,
+  "sample": 11.0,
+  "dpo_and_grpo": 22.9,
+  "evaluate_students": 3.7,
+  "evaluate_teacher": 2.5,
+  "zip": 0.6,
+  "merge": 1.1
+ },
+ "cells": "All code cells finished without an error",
+ "not_checked": [
+  "Appearance of the TensorBoard panel",
+  "Google Drive",
+  "Download through the Files panel"
+ ],
+ "observation": "DPO answers 3 for 297 of 300 rows, and 10 GRPO steps do not undo it.",
+ "samples": {
+  "rows": 1000,
+  "pass@1": 0.345,
+  "pass@5": 0.81,
+  "outcome": {
+   "never": 190,
+   "sometimes": 791,
+   "always": 19
+  },
+  "pairs": {
+   "self": 791,
+   "teacher": 189
+  },
+  "grpo_prompts": 356
+ },
+ "report": {
+  "base": {
+   "macro_f1": 0.19961996199619964,
+   "accuracy": 0.3466666666666667,
+   "auc": 0.5593838254172016,
+   "f1": {
+    "0": 0.0,
+    "1": 0.0,
+    "2": 0.32323232323232326,
+    "3": 0.4752475247524752
+   },
+   "invalid": 0.0,
+   "predicted": {
+    "0": 1,
+    "1": 0,
+    "2": 91,
+    "3": 208
+   },
+   "num_samples": 300
+  },
+  "label": {
+   "macro_f1": 0.2906052141527002,
+   "accuracy": 0.39666666666666667,
+   "auc": 0.5962002567394095,
+   "f1": {
+    "0": 0.2,
+    "1": 0.02666666666666667,
+    "2": 0.5,
+    "3": 0.43575418994413406
+   },
+   "invalid": 0.0,
+   "predicted": {
+    "0": 18,
+    "1": 9,
+    "2": 189,
+    "3": 84
+   },
+   "num_samples": 300
+  },
+  "sft": {
+   "macro_f1": 0.30184206928608537,
+   "accuracy": 0.39666666666666667,
+   "auc": 0.6103722721437741,
+   "f1": {
+    "0": 0.29333333333333333,
+    "1": 0.0,
+    "2": 0.5068493150684932,
+    "3": 0.40718562874251496
+   },
+   "invalid": 0.0,
+   "predicted": {
+    "0": 43,
+    "1": 0,
+    "2": 185,
+    "3": 72
+   },
+   "num_samples": 300
+  },
+  "dpo": {
+   "macro_f1": 0.13587935174069626,
+   "accuracy": 0.32,
+   "auc": 0.5985109114249038,
+   "f1": {
+    "0": 0.058823529411764705,
+    "1": 0.0,
+    "2": 0.0,
+    "3": 0.4846938775510204
+   },
+   "invalid": 0.0,
+   "predicted": {
+    "0": 2,
+    "1": 0,
+    "2": 1,
+    "3": 297
+   },
+   "num_samples": 300
+  },
+  "grpo": {
+   "macro_f1": 0.18106389042972793,
+   "accuracy": 0.3333333333333333,
+   "auc": 0.6003594351732991,
+   "f1": {
+    "0": 0.21621621621621623,
+    "1": 0.0,
+    "2": 0.01834862385321101,
+    "3": 0.4896907216494845
+   },
+   "invalid": 0.0,
+   "predicted": {
+    "0": 5,
+    "1": 0,
+    "2": 2,
+    "3": 293
+   },
+   "num_samples": 300
+  },
+  "teacher:Qwen3.5-4B": {
+   "macro_f1": 0.3669103750332509,
+   "accuracy": 0.42333333333333334,
+   "auc": 0.6801026957637998,
+   "f1": {
+    "0": 0.3018867924528302,
+    "1": 0.2653061224489796,
+    "2": 0.37267080745341613,
+    "3": 0.5277777777777778
+   },
+   "invalid": 0.0,
+   "predicted": {
+    "0": 21,
+    "1": 32,
+    "2": 54,
+    "3": 193
+   },
+   "num_samples": 300
+  }
+ }
+}

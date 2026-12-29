@@ -31,7 +31,7 @@ The student answers with the label first, then four short lines of reasoning. A 
 2. Choose **Runtime → Run all**.
 3. Download `/content/<RUN_NAME>.zip` from the Files panel when it finishes.
 
-The default uses all 40,760 training rows and has not been timed. With 20,000 rows, a T4 needs about 15 hours ([times](#results)); set `TRAIN_SIZE` to a few thousand for a first try.
+The default uses all 40,760 training rows and has not been timed. With 20,000 rows, a T4 needs about 15 hours ([times](#results)); set `TRAIN_SIZE` to a few thousand for a first try. That checks the setup, not the method: with so few rows, DPO can collapse to one or two labels.
 
 Results are stored on the temporary Colab machine and are lost when it is released. Google Drive is off by default; for long runs, set `USE_DRIVE` to keep results in `MyDrive/ecom-posttrain/<RUN_NAME>`. Running all again with the same `RUN_NAME` skips finished steps and resumes interrupted ones, as long as the files still exist.
 
@@ -200,13 +200,14 @@ Add `--extra NAME=output/runs/<run>/<stage>` to include a stage from another run
 | Check | Where | Result |
 | --- | --- | --- |
 | Whole chain, 2,000 and 20,000 training rows | T4, float16 | Completed |
+| Notebook, every cell from start to end, with 1,000 training rows, 300 test rows and 10 GRPO steps | T4, float16 | Completed in 94 minutes ([record](docs/verification/colab_t4_notebook_2026-12-29.json)) |
 | Published `20k/sft` adapter, loaded as on its model page | T4, float16 | Macro-F1 0.608, AUC 0.831 on all test rows; 4 of 4,643 labels differ from the original run |
 | Rerun after an interruption | T4 | Finished steps skipped, GRPO resumed from its checkpoint |
 | Hosted teacher (`minimax.yaml`), 2,100 rows | API | 2,094 usable explanations |
 | Whole chain with a tiny random model and a fake teacher API | CPU | Completed |
 | Unit tests | CPU | 57 passed |
 
-Not checked: the `large` profile with the 9B teacher, the `deepseek.yaml` API, Google Drive, and the current notebook. The T4 runs called the same commands from a script.
+Not checked: the `large` profile with the 9B teacher, the `deepseek.yaml` API, Google Drive, and the notebook at its default size. The 2,000- and 20,000-row runs called the same commands from a script.
 
 ## Known limitations
 

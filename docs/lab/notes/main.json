@@ -3,11 +3,12 @@
   "date": "2026-12-27",
   "hardware": "Colab T4",
   "student": "Qwen3-1.7B",
+  "names": {"sft": "SFT, equal weights"},
   "headline": "Reasoning helps only when the label keeps its weight in the loss",
   "findings": [
-    "Plain SFT scores well below learning the labels alone. The level is one of about 68 trained tokens in each answer, so the loss is mostly about the wording of the explanation.",
+    "SFT with equal weights scores well below learning the labels alone. The level is one of about 68 trained tokens in each answer, so the loss is mostly about the wording of the explanation.",
     "Counting the level 33 times as much fixes this. The same data and steps then beat labels only on all three metrics, by a small margin.",
-    "DPO and GRPO do not make up for a weak SFT model. After plain SFT, DPO rarely answers \"weakly relevant\" and lowers macro-F1, and GRPO only returns to the SFT level.",
+    "DPO and GRPO do not make up for a weak SFT model. After it, DPO rarely answers \"weakly relevant\" and lowers macro-F1, and GRPO only returns to the SFT level.",
     "After the better SFT model they do no such damage, but they do not improve it either. The macro-F1 differences are within the uncertainty, and AUC falls slightly.",
     "So the gain comes from the label weight in SFT, which is now the default. DPO and GRPO took about five more hours, including sampling."
   ],

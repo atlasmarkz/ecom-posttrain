@@ -17,6 +17,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const f3 = (v) => v.toFixed(3), pct = (v) => `${Math.round(100 * v)}%`, count = (v) => v.toLocaleString("en-US");
 const signed = (v) => (v < 0 ? "−" : "+") + Math.abs(v).toFixed(3);
 const run = () => runs.find((r) => r.id === state.run);
+const nameOf = (r, m) => r.names?.[m] ?? NAMES[m];
 const modelsOf = (r) => ORDER.filter((m) => r.models[m]);
 const options = (pairs, value) => pairs.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(value) ? " selected" : ""}>${esc(t)}</option>`).join("");
 const table = (head, rows, numeric = 1) => `<div class="scroll"><table><thead><tr>${head.map((h, i) => `<th scope="col"${i >= numeric ? ' class="num"' : ""}>${h}</th>`).join("")}</tr></thead>
@@ -46,11 +47,11 @@ function forest(r, metric) {
     ${models.map((m, i) => {
       const s = r.models[m], y = top + i * row + row / 2, [a, b] = s.interval[metric], color = m === "label" || m === "base" || m === "teacher" ? "var(--context)" : "var(--green)";
       const versus = s.vs_baseline ? `\nAgainst labels only: ${signed(s[metric] - ref)} (${signed(s.vs_baseline[metric][0])} to ${signed(s.vs_baseline[metric][1])})` : "";
-      return `<text class="name" x="0" y="${y + 5}">${NAMES[m]}</text>
+      return `<text class="name" x="0" y="${y + 5}">${nameOf(r, m)}</text>
         <line x1="${x(a)}" x2="${x(b)}" y1="${y}" y2="${y}" stroke="${color}" stroke-width="2" stroke-linecap="round"/>
         <circle cx="${x(s[metric])}" cy="${y}" r="6" fill="${color}" stroke="var(--card)" stroke-width="2"/>
         <text class="value" x="${W}" y="${y + 5}" text-anchor="end">${f3(s[metric])}</text>
-        <rect class="hit" x="0" y="${y - row / 2}" width="${W}" height="${row}" data-tip="${esc(`${NAMES[m]}: ${f3(s[metric])}\n95% interval ${f3(a)} to ${f3(b)}${versus}`)}"/>`;
+        <rect class="hit" x="0" y="${y - row / 2}" width="${W}" height="${row}" data-tip="${esc(`${nameOf(r, m)}: ${f3(s[metric])}\n95% interval ${f3(a)} to ${f3(b)}${versus}`)}"/>`;
     }).join("")}</svg>`;
 }
 function mix(r) {
@@ -58,8 +59,8 @@ function mix(r) {
     .map((n, i) => (n ? `<span style="flex:${n} 0 0;background:var(--r${i});${n / total < 0.075 ? "padding:0;" : ""}${i < 2 ? "color:var(--ink)" : ""}" data-tip="${esc(`${name}\n${LEVELS[i]}: ${count(n)} rows, ${(100 * n / total).toFixed(1)}%`)}">${n / total < 0.075 ? "" : pct(n / total)}</span>` : "")).join("")}</div>`;
   const list = (o) => LEVELS.map((_, i) => o[i]);
   return `<ul class="legend">${LEVELS.map((l, i) => `<li><i style="background:var(--r${i})"></i>${i} ${l}</li>`).join("")}</ul>
-    <div class="mix">${line("Human labels", list(r.test_labels), "human")}<div class="rule"></div>${modelsOf(r).map((m) => line(NAMES[m], list(r.models[m].predicted))).join("")}</div>
-    ${asTable(table(["Judged by", ...LEVELS], [["Human labels", ...list(r.test_labels).map(count)], ...modelsOf(r).map((m) => [NAMES[m], ...list(r.models[m].predicted).map(count)])]))}`;
+    <div class="mix">${line("Human labels", list(r.test_labels), "human")}<div class="rule"></div>${modelsOf(r).map((m) => line(nameOf(r, m), list(r.models[m].predicted))).join("")}</div>
+    ${asTable(table(["Judged by", ...LEVELS], [["Human labels", ...list(r.test_labels).map(count)], ...modelsOf(r).map((m) => [nameOf(r, m), ...list(r.models[m].predicted).map(count)])]))}`;
 }
 function results() {
   const r = run(), m = state.metric;
@@ -67,7 +68,7 @@ function results() {
   <p class="lede">Each model reads a search query and a product and picks one of four relevance levels. ${esc(r.student)} learned from ${count(r.sizes.train)} human-labelled pairs and is scored on ${count(r.sizes.test)} others.</p>
   <div class="bar">${runPicker()}<div class="seg" role="group" aria-label="Metric">${Object.entries(METRICS).map(([k, [t]]) => `<button data-set="metric" value="${k}" aria-pressed="${k === m}">${t}</button>`).join("")}</div></div>
   <section class="card"><h2>${METRICS[m][0]} by model</h2><p class="sub">${METRICS[m][1]} Lines show 95% intervals. Training stages with reasoning are green. The teacher is ${esc(r.teacher)}, used as it is.</p>${forest(r, m)}
-    ${asTable(table(["Model", "Macro-F1", "AUC", "Accuracy", "95% interval, macro-F1", "Difference to labels only"], modelsOf(r).map((k) => { const s = r.models[k]; return [NAMES[k], f3(s.macro_f1), f3(s.auc), f3(s.accuracy), s.interval.macro_f1.map(f3).join(" to "), s.vs_baseline ? s.vs_baseline.macro_f1.map(signed).join(" to ") : "baseline"]; })))}</section>
+    ${asTable(table(["Model", "Macro-F1", "AUC", "Accuracy", "95% interval, macro-F1", "Difference to labels only"], modelsOf(r).map((k) => { const s = r.models[k]; return [nameOf(r, k), f3(s.macro_f1), f3(s.auc), f3(s.accuracy), s.interval.macro_f1.map(f3).join(" to "), s.vs_baseline ? s.vs_baseline.macro_f1.map(signed).join(" to ") : "baseline"]; })))}</section>
   <section class="card"><h2>What this run shows</h2><ul class="findings">${r.findings.map((t) => `<li>${esc(t)}</li>`).join("")}</ul><p class="sub" style="margin:14px 0 0">${esc(r.caveat)}</p></section>
   <section class="card"><h2>Which levels each model picks</h2><p class="sub">A good model's bar resembles the human one. Two models can score the same AUC and still pick very different levels.</p>${mix(r)}</section>`;
 }
@@ -112,7 +113,7 @@ function training() {
   if (!r.training[state.stage]) state.stage = stages[0];
   const s = state.stage, t = r.training[s], kind = s.startsWith("grpo") ? "grpo" : s.startsWith("dpo") ? "dpo" : "supervised";
   return `<h1>How each stage learned</h1><p class="lede">Curves from the training logs. A falling training loss alone does not mean better judgements, so check them against the results.</p>
-  <div class="bar">${runPicker()}<div class="seg" role="group" aria-label="Stage">${stages.map((k) => `<button data-set="stage" value="${k}" aria-pressed="${k === s}">${NAMES[k]}</button>`).join("")}</div></div>
+  <div class="bar">${runPicker()}<div class="seg" role="group" aria-label="Stage">${stages.map((k) => `<button data-set="stage" value="${k}" aria-pressed="${k === s}">${nameOf(r, k)}</button>`).join("")}</div></div>
   <p class="sub">${EXPLAIN[s]}</p>
   <dl class="stats"><div><dt>Steps</dt><dd>${count(t.steps)}</dd></div><div><dt>Training time</dt><dd>${esc(t.time)}</dd></div><div><dt>Peak GPU memory</dt><dd>${t.memory_gib.toFixed(1)} GiB</dd></div><div><dt>Hardware</dt><dd>${esc(r.hardware)}</dd></div></dl>
   <div class="cols">${PLOTS[kind].filter(([, k]) => t.series[k]).map(([title, a, b]) => {
@@ -129,6 +130,7 @@ const best = (p) => p.indexOf(Math.max(...p));
 const FILTERS = {
   all: ["All pairs", () => true],
   split: ["Trained models disagree", (e) => new Set(ORDER.filter((m) => e.p[m] && m !== "base" && m !== "teacher").map((m) => best(e.p[m]))).size > 1],
+  weight: ["Right only with label ×33 in SFT", (e) => e.p.sft && e.p.sft_weighted && best(e.p.sft) !== e.label && best(e.p.sft_weighted) === e.label],
   fixed: ["SFT wrong, GRPO right", (e) => e.p.sft && e.p.grpo && best(e.p.sft) !== e.label && best(e.p.grpo) === e.label],
   broken: ["SFT right, GRPO wrong", (e) => e.p.sft && e.p.grpo && best(e.p.sft) === e.label && best(e.p.grpo) !== e.label],
   hard: ["Every model wrong", (e) => Object.values(e.p).every((p) => best(p) !== e.label)],
@@ -141,7 +143,7 @@ function judge(r, e) {
   const cell = (p, i) => { const on = i === e.label ? "on" : "", strong = p[i] >= 80;
     return `<td class="${on} ${best(p) === i ? "top" : ""}" style="background:color-mix(in srgb, var(--r2) ${p[i]}%, #eef1ea);color:${strong ? "#fff" : "var(--ink)"}">${p[i]}%</td>`; };
   return `<table class="judge"><colgroup><col class="who"><col span="4"></colgroup><thead><tr><td></td>${LEVELS.map((l, i) => `<th scope="col" class="${i === e.label ? "on" : ""}">${narrow() ? `<abbr title="${l}">${i}</abbr>` : l}${i === e.label ? `<br>${narrow() ? "Human" : "Human's choice"}` : ""}</th>`).join("")}</tr></thead>
-    <tbody>${ORDER.filter((m) => e.p[m]).map((m) => `<tr><th scope="row">${NAMES[m]}</th>${[0, 1, 2, 3].map((i) => cell(e.p[m], i)).join("")}</tr>`).join("")}</tbody></table>
+    <tbody>${ORDER.filter((m) => e.p[m]).map((m) => `<tr><th scope="row">${nameOf(r, m)}</th>${[0, 1, 2, 3].map((i) => cell(e.p[m], i)).join("")}</tr>`).join("")}</tbody></table>
     <p class="verdict">Each row is one model's confidence in the four levels. The framed column is the human's choice; bold is the model's.${narrow() ? ` ${LEVELS.map((l, i) => `${i}: ${l.toLowerCase()}`).join(", ")}.` : ""}</p>`;
 }
 function pairCard(r) {
@@ -150,7 +152,7 @@ function pairCard(r) {
   state.pick = Math.max(0, Math.min(state.pick, found.length - 1));
   const e = found[state.pick];
   return `<section class="card"><div class="pair"><dl><dt>Search query</dt><dd class="query" lang="zh">${esc(e.query)}</dd><dt>Product</dt><dd class="title" lang="zh">${esc(e.item_title)}</dd>
-      ${e.brand ? `<dt>Brand</dt><dd lang="zh">${esc(e.brand)}</dd>` : ""}${e.attr_value ? `<dt>Attributes</dt><dd lang="zh">${esc(e.attr_value.replaceAll(",", "，"))}</dd>` : ""}</dl><div>${judge(r, e)}</div></div>
+      ${e.brand && e.brand !== "无品牌" ? `<dt>Brand</dt><dd lang="zh">${esc(e.brand)}</dd>` : ""}${e.attr_value ? `<dt>Attributes</dt><dd lang="zh">${esc(e.attr_value.replaceAll(",", "，"))}</dd>` : ""}</dl><div>${judge(r, e)}</div></div>
     <div class="bar" style="margin:20px 0 0;align-items:center"><button class="plain" data-move="-1"${state.pick ? "" : " disabled"}>Previous pair</button><button class="plain" data-move="1"${state.pick < found.length - 1 ? "" : " disabled"}>Next pair</button><span class="sub" style="margin:0">Pair ${state.pick + 1} of ${found.length}</span></div></section>`;
 }
 function whyCard(r) {
@@ -164,7 +166,7 @@ function whyCard(r) {
 function compare() {
   const r = run();
   return `<h1>Same pair, every model</h1><p class="lede">${count(r.examples.length)} random pairs from the ${count(r.sizes.test)} test rows. None of them was used for training.</p>
-  <div class="bar">${runPicker()}<label class="field">Show<select data-set="filter">${options(Object.entries(FILTERS).map(([k, [t]]) => [k, t]), state.filter)}</select></label>
+  <div class="bar">${runPicker()}<label class="field">Show<select data-set="filter">${options(Object.entries(FILTERS).filter(([k]) => k !== "weight" || r.models.sft_weighted).map(([k, [t]]) => [k, t]), state.filter)}</select></label>
     <label class="field">Human's level<select data-set="level">${options([["", "Any"], ...LEVELS.map((l, i) => [i, l])], state.level)}</select></label>
     <label class="field">Find in query or product<input type="search" data-live="query" value="${esc(state.query)}" placeholder="连衣裙"></label></div>
   <div id="pair">${pairCard(r)}</div><div id="why">${whyCard(r)}</div>`;
@@ -198,7 +200,7 @@ function experiments() {
     ["2026-10-21", "First GRPO check", "Qwen2.5-0.5B", "RTX 3060 8 GB", "Three updates; showed that the code runs"],
     ["2026-10-20", "First SFT and DPO checks", "Qwen2.5-0.5B", "RTX 3060 8 GB", "Two steps each; showed that the code runs"],
   ];
-  return `<h1>All experiments</h1><p class="lede">Newest first. Full records are in <a href="https://github.com/atlasmarkz/ecom-posttrain/tree/main/docs/verification">docs/verification</a>.</p><section class="card">${table(["Date", "Experiment", "Model", "Hardware", "Outcome"], rows, 9)}</section>`;
+  return `<h1>All experiments</h1><p class="lede">Newest first. Full records are in <a href="https://github.com/atlasmarkz/ecom-posttrain/tree/main/docs/verification">docs/verification</a>.</p><section class="card">${table(["Date", "Experiment", "Model", "Hardware", "Outcome"], rows.map(([date, ...rest]) => [`<span class="date">${date}</span>`, ...rest]), 9)}</section>`;
 }
 
 /* Page wiring */
@@ -213,7 +215,7 @@ function render() {
 function set(key, value) {
   state[key] = value;
   if (["filter", "level", "query", "run"].includes(key)) state.pick = 0;
-  if (key === "run") state.why = 0;
+  if (key === "run") { state.why = 0; if (state.filter === "weight") state.filter = "all"; }
   if (key === "query") { document.getElementById("pair").innerHTML = pairCard(run()); return; }
   render();
   const again = [...main.querySelectorAll(`[data-set="${key}"]`)];
@@ -222,7 +224,7 @@ function set(key, value) {
 main.addEventListener("click", (e) => {
   const b = e.target.closest("button[data-set]"), move = e.target.closest("[data-move]"), link = e.target.closest("[data-run]");
   if (b) set(b.dataset.set, b.value);
-  if (link) state.run = link.dataset.run;
+  if (link) { state.run = link.dataset.run; state.filter = "all"; }
   if (move) {
     state.pick += +move.dataset.move;
     document.getElementById("pair").innerHTML = pairCard(run());
