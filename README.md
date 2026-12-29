@@ -200,6 +200,7 @@ Add `--extra NAME=output/runs/<run>/<stage>` to include a stage from another run
 | Check | Where | Result |
 | --- | --- | --- |
 | Whole chain, 2,000 and 20,000 training rows | T4, float16 | Completed |
+| Published `20k/sft` adapter, loaded as on its model page | T4, float16 | Macro-F1 0.608, AUC 0.831 on all test rows; 4 of 4,643 labels differ from the original run |
 | Rerun after an interruption | T4 | Finished steps skipped, GRPO resumed from its checkpoint |
 | Hosted teacher (`minimax.yaml`), 2,100 rows | API | 2,094 usable explanations |
 | Whole chain with a tiny random model and a fake teacher API | CPU | Completed |
